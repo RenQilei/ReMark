@@ -1,6 +1,6 @@
 import { _electron as electron, expect } from '@playwright/test'
 import assert from 'node:assert/strict'
-import { spawnSync } from 'node:child_process'
+import { spawn, spawnSync } from 'node:child_process'
 import { existsSync } from 'node:fs'
 import { mkdtemp, readFile, readdir, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
@@ -50,6 +50,51 @@ async function launch(executablePath, userData) {
   }
 }
 
+async function smokePortable() {
+  console.log('Launching portable executable:', portable)
+  const wrapper = spawn(portable, [markdown], {
+    env: { ...process.env, REMARK_TEST_MODE: '1', REMARK_USER_DATA_DIR: path.join(directory, 'portable-user-data') },
+    stdio: ['ignore', 'pipe', 'pipe'],
+  })
+  let output = ''
+  let innerId = null
+  let closed = false
+  wrapper.stdout.on('data', (data) => { output += data.toString() })
+  wrapper.stderr.on('data', (data) => { output += data.toString() })
+  const exited = new Promise((resolve) => wrapper.once('exit', resolve))
+  try {
+    await expect.poll(() => {
+      const result = run('powershell', ['-NoProfile', '-NonInteractive', '-Command', "Get-Process -Name ReMark -ErrorAction SilentlyContinue | Select-Object Id,MainWindowTitle,Path | ConvertTo-Json -Compress"])
+      const processes = result.trim() ? JSON.parse(result) : []
+      const match = (Array.isArray(processes) ? processes : [processes]).find((candidate) => candidate.MainWindowTitle?.includes('smoke.md'))
+      if (match) {
+        innerId = match.Id
+        return true
+      }
+      if (wrapper.exitCode !== null) throw new Error(output || 'Portable application exited before opening a document window.')
+      return false
+    }, { timeout: 30_000, intervals: [250, 500, 1000] }).toBe(true)
+    assert.ok(innerId !== null)
+    console.log('Portable document window verified:', innerId)
+    spawnSync('taskkill', ['/pid', String(innerId), '/T', '/F'], { stdio: 'ignore' })
+    await exited
+    closed = true
+    console.log('Portable application closed')
+  } catch (error) {
+    console.error(output)
+    throw error
+  } finally {
+    if (!closed) {
+      if (innerId !== null) spawnSync('taskkill', ['/pid', String(innerId), '/T', '/F'], { stdio: 'ignore' })
+      if (wrapper.exitCode === null) {
+        const stopped = new Promise((resolve) => wrapper.once('exit', resolve))
+        spawnSync('taskkill', ['/pid', String(wrapper.pid), '/T', '/F'], { stdio: 'ignore' })
+        await stopped
+      }
+    }
+  }
+}
+
 try {
   await writeFile(markdown, '# Before Windows smoke\n')
   assert.ok(existsSync(installer))
@@ -85,12 +130,7 @@ try {
   console.log('Installed application closed')
   applications.delete(app)
   const association = spawnSync('reg', ['query', 'HKCU\\Software\\Classes\\.md'], { encoding: 'utf8' })
-  const portableLaunch = await launch(portable, path.join(directory, 'portable-user-data'))
-  await expect(portableLaunch.document.getByRole('heading', { name: 'Windows smoke' })).toBeVisible()
-  console.log('Portable document verified; closing application')
-  await portableLaunch.app.close()
-  console.log('Portable application closed')
-  applications.delete(portableLaunch.app)
+  await smokePortable()
   const portableAssociation = spawnSync('reg', ['query', 'HKCU\\Software\\Classes\\.md'], { encoding: 'utf8' })
   assert.equal(portableAssociation.stdout, association.stdout)
   const uninstaller = (await readdir(installDirectory)).find((file) => /^Uninstall .*\.exe$/i.test(file))

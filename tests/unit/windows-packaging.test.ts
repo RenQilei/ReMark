@@ -34,6 +34,11 @@ describe('Windows packaging', () => {
     expect(script).toContain('uninstallPath?.[1] ?? uninstallPath?.[2]')
   })
 
+  it('validates the portable document window instead of only its bootstrap process', () => {
+    const script = readFileSync('scripts/smoke-windows.mjs', 'utf8')
+    expect(script).toContain('MainWindowTitle')
+  })
+
   it('configures per-user NSIS and a version-independent portable filename', () => {
     expect(builder).toContain('oneClick: false')
     expect(builder).toContain('perMachine: false')
