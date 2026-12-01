@@ -29,8 +29,8 @@ ReMark 直接打开本地 Markdown 文件，不需要 Vault、工作区导入、
 
 | 你的 Mac | 安装包 |
 | --- | --- |
-| Apple Silicon（M1 及更新芯片） | [下载 Apple Silicon 版 ReMark](https://github.com/RenQilei/ReMark/releases/download/v0.1.0-alpha.4/ReMark-0.1.0-alpha.4-unsigned-arm64.dmg) |
-| Intel | [下载 Intel 版 ReMark](https://github.com/RenQilei/ReMark/releases/download/v0.1.0-alpha.4/ReMark-0.1.0-alpha.4-unsigned-x64.dmg) |
+| Apple Silicon（M1 及更新芯片） | [下载 Apple Silicon 版 ReMark](https://github.com/RenQilei/ReMark/releases/download/v0.2.0-alpha.1/ReMark-0.2.0-alpha.1-unsigned-arm64.dmg) |
+| Intel | [下载 Intel 版 ReMark](https://github.com/RenQilei/ReMark/releases/download/v0.2.0-alpha.1/ReMark-0.2.0-alpha.1-unsigned-x64.dmg) |
 
 打开 DMG，将 **ReMark** 拖入 **应用程序**。当前 macOS 预发布包使用 ad-hoc 签名，未经 Apple 公证。不要关闭 Gatekeeper 或降低系统安全设置。
 
@@ -38,19 +38,19 @@ ReMark 直接打开本地 Markdown 文件，不需要 Vault、工作区导入、
 
 `0.2.0-alpha.1` 开始在 [GitHub Releases](https://github.com/RenQilei/ReMark/releases) 提供两种 Windows 格式，macOS 与 Windows 检查通过后才会发布：
 
-- `ReMark-0.2.0-alpha.1-setup-x64.exe`：当前用户 NSIS 安装版。可选择安装目录、创建快捷方式、关联 Markdown 文件，并在同一个已注册安装上升级，不需要管理员权限。
-- `ReMark-portable-x64.exe`：便携版，不注册文件关联，也不创建已安装应用项。请保持文件名不变，便于以后用新版覆盖同一个文件。设置和恢复快照仍会保存在当前用户的应用数据目录。
+- [`ReMark-0.2.0-alpha.1-setup-x64.exe`](https://github.com/RenQilei/ReMark/releases/download/v0.2.0-alpha.1/ReMark-0.2.0-alpha.1-setup-x64.exe)：当前用户 NSIS 安装版。可选择安装目录、创建快捷方式、关联 Markdown 文件，并在同一个已注册安装上升级，不需要管理员权限。
+- [`ReMark-portable-x64.exe`](https://github.com/RenQilei/ReMark/releases/download/v0.2.0-alpha.1/ReMark-portable-x64.exe)：便携版，不注册文件关联，也不创建已安装应用项。请保持文件名不变，便于以后用新版覆盖同一个文件。设置和恢复快照仍会保存在当前用户的应用数据目录。
 
-如果列表中还没有这个版本，说明发布验证尚未完成，请不要使用来源不明的替代下载。Gitee 提供源码与 tag；大体量二进制 Release 目前暂缓，[Gitee Releases 页面](https://gitee.com/renqilei/remark/releases) 的存在不代表附件已经上传。
+以上链接均指向已发布且经过校验的 GitHub 附件。Gitee 提供源码与 tag；大体量二进制 Release 目前暂缓，[Gitee Releases 页面](https://gitee.com/renqilei/remark/releases) 的存在不代表附件已经上传。
 
 ### 校验下载文件
 
-下载 [SHA256SUMS.txt](https://github.com/RenQilei/ReMark/releases/download/v0.1.0-alpha.4/SHA256SUMS.txt)，放到已下载安装包的同一目录。合并后的清单覆盖所有平台，请校验实际下载的那个文件，不要求把全部安装包都下载下来。
+下载 [SHA256SUMS.txt](https://github.com/RenQilei/ReMark/releases/download/v0.2.0-alpha.1/SHA256SUMS.txt)，放到已下载安装包的同一目录。合并后的清单覆盖所有平台，请校验实际下载的那个文件，不要求把全部安装包都下载下来。
 
 例如校验 Apple Silicon 包：
 
 ```bash
-grep 'ReMark-0.1.0-alpha.4-unsigned-arm64.dmg' SHA256SUMS.txt | shasum -a 256 -c -
+grep 'ReMark-0.2.0-alpha.1-unsigned-arm64.dmg' SHA256SUMS.txt | shasum -a 256 -c -
 ```
 
 Intel 或更新版本请替换文件名。Windows 可执行 `certutil -hashfile ReMark-0.2.0-alpha.1-setup-x64.exe SHA256`（便携版使用便携文件名），再与 `SHA256SUMS.txt` 中对应行比较。如果已下载清单中的所有文件，也可以在 macOS 上执行 `shasum -a 256 -c SHA256SUMS.txt` 校验整套文件。

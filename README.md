@@ -29,8 +29,8 @@ Choose the package that matches **Apple menu > About This Mac > Chip**.
 
 | Your Mac | Package |
 | --- | --- |
-| Apple Silicon (M1 or later) | [Download ReMark for Apple Silicon](https://github.com/RenQilei/ReMark/releases/download/v0.1.0-alpha.4/ReMark-0.1.0-alpha.4-unsigned-arm64.dmg) |
-| Intel | [Download ReMark for Intel](https://github.com/RenQilei/ReMark/releases/download/v0.1.0-alpha.4/ReMark-0.1.0-alpha.4-unsigned-x64.dmg) |
+| Apple Silicon (M1 or later) | [Download ReMark for Apple Silicon](https://github.com/RenQilei/ReMark/releases/download/v0.2.0-alpha.1/ReMark-0.2.0-alpha.1-unsigned-arm64.dmg) |
+| Intel | [Download ReMark for Intel](https://github.com/RenQilei/ReMark/releases/download/v0.2.0-alpha.1/ReMark-0.2.0-alpha.1-unsigned-x64.dmg) |
 
 Open the DMG and drag **ReMark** into **Applications**. The current macOS prereleases use ad-hoc signing and are not notarized. Do not disable Gatekeeper or lower system security settings.
 
@@ -38,19 +38,19 @@ Open the DMG and drag **ReMark** into **Applications**. The current macOS prerel
 
 Version `0.2.0-alpha.1` introduces two Windows formats on [GitHub Releases](https://github.com/RenQilei/ReMark/releases), published after the macOS and Windows checks pass:
 
-- `ReMark-0.2.0-alpha.1-setup-x64.exe`: a per-user NSIS installer. It lets you choose an installation directory, creates shortcuts, associates Markdown files, and upgrades the same registered installation without requiring administrator rights.
-- `ReMark-portable-x64.exe`: a portable application that does not register file associations or create an installed application entry. Keep its filename unchanged so a later version can replace the same file. Settings and recovery snapshots are still stored in the current user's application-data directory.
+- [`ReMark-0.2.0-alpha.1-setup-x64.exe`](https://github.com/RenQilei/ReMark/releases/download/v0.2.0-alpha.1/ReMark-0.2.0-alpha.1-setup-x64.exe): a per-user NSIS installer. It lets you choose an installation directory, creates shortcuts, associates Markdown files, and upgrades the same registered installation without requiring administrator rights.
+- [`ReMark-portable-x64.exe`](https://github.com/RenQilei/ReMark/releases/download/v0.2.0-alpha.1/ReMark-portable-x64.exe): a portable application that does not register file associations or create an installed application entry. Keep its filename unchanged so a later version can replace the same file. Settings and recovery snapshots are still stored in the current user's application-data directory.
 
-If this version is not listed yet, its release validation has not completed; do not substitute unverified downloads. Gitee provides source code and tags. Large binary Releases there remain paused; the [Gitee Releases page](https://gitee.com/renqilei/remark/releases) does not imply that an attachment exists.
+These links point to the published, verified GitHub assets. Gitee provides source code and tags. Large binary Releases there remain paused; the [Gitee Releases page](https://gitee.com/renqilei/remark/releases) does not imply that an attachment exists.
 
 ### Verify your download
 
-Download [SHA256SUMS.txt](https://github.com/RenQilei/ReMark/releases/download/v0.1.0-alpha.4/SHA256SUMS.txt) into the same directory as the downloaded package. The combined checksum file covers all platforms, so check the entry for your actual file rather than requiring every package to be present.
+Download [SHA256SUMS.txt](https://github.com/RenQilei/ReMark/releases/download/v0.2.0-alpha.1/SHA256SUMS.txt) into the same directory as the downloaded package. The combined checksum file covers all platforms, so check the entry for your actual file rather than requiring every package to be present.
 
 For the Apple Silicon package, for example:
 
 ```bash
-grep 'ReMark-0.1.0-alpha.4-unsigned-arm64.dmg' SHA256SUMS.txt | shasum -a 256 -c -
+grep 'ReMark-0.2.0-alpha.1-unsigned-arm64.dmg' SHA256SUMS.txt | shasum -a 256 -c -
 ```
 
 Replace the filename for Intel or a newer release. On Windows, run `certutil -hashfile ReMark-0.2.0-alpha.1-setup-x64.exe SHA256` (or the portable filename) and compare the result with that file's entry in `SHA256SUMS.txt`. If you downloaded every listed asset, `shasum -a 256 -c SHA256SUMS.txt` also checks the complete set on macOS.

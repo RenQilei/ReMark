@@ -24,9 +24,12 @@ describe('public documentation', () => {
 
   it('documents both architectures and checksum verification without local paths', () => {
     for (const content of [english, chinese]) {
-      expect(content).toContain('https://github.com/RenQilei/ReMark/releases/download/v0.1.0-alpha.4/ReMark-0.1.0-alpha.4-unsigned-arm64.dmg')
-      expect(content).toContain('https://github.com/RenQilei/ReMark/releases/download/v0.1.0-alpha.4/ReMark-0.1.0-alpha.4-unsigned-x64.dmg')
-      expect(content).toContain('https://github.com/RenQilei/ReMark/releases/download/v0.1.0-alpha.4/SHA256SUMS.txt')
+      expect(content).toContain('https://github.com/RenQilei/ReMark/releases/download/v0.2.0-alpha.1/ReMark-0.2.0-alpha.1-unsigned-arm64.dmg')
+      expect(content).toContain('https://github.com/RenQilei/ReMark/releases/download/v0.2.0-alpha.1/ReMark-0.2.0-alpha.1-unsigned-x64.dmg')
+      expect(content).toContain('https://github.com/RenQilei/ReMark/releases/download/v0.2.0-alpha.1/ReMark-0.2.0-alpha.1-setup-x64.exe')
+      expect(content).toContain('https://github.com/RenQilei/ReMark/releases/download/v0.2.0-alpha.1/ReMark-portable-x64.exe')
+      expect(content).toContain('https://github.com/RenQilei/ReMark/releases/download/v0.2.0-alpha.1/SHA256SUMS.txt')
+      expect(content).toContain('certutil -hashfile')
       expect(content).toContain('https://gitee.com/renqilei/remark/releases')
       expect(content).toContain('shasum -a 256 -c SHA256SUMS.txt')
       expect(content).not.toContain('/Users/')
