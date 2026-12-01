@@ -1,4 +1,5 @@
 import { _electron as electron, expect, test } from '@playwright/test'
+import { appWindow } from './helpers'
 import { mkdtemp, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
@@ -10,7 +11,7 @@ test('applies complete themes and appearance settings immediately', async () => 
     env: { ...process.env, REMARK_TEST_MODE: '1', REMARK_DEMO: '1', REMARK_USER_DATA_DIR: path.join(directory, 'user-data') },
   })
   try {
-    const window = await app.firstWindow()
+    const window = await appWindow(app)
     const shell = window.locator('.app-shell')
     await expect(window.getByRole('toolbar', { name: '文档格式' })).toBeVisible()
 

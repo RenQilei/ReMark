@@ -1,5 +1,9 @@
 export type LineEnding = 'lf' | 'crlf'
 
+export function fileDisplayName(filePath: string): string {
+  return filePath.replace(/^.*[\\/]/, '')
+}
+
 export interface OpenedFile {
   filePath: string
   markdown: string

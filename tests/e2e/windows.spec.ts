@@ -1,216 +1,109 @@
-import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
-import { tmpdir } from 'node:os'
-import path from 'node:path'
-import { _electron as electron, expect, test } from '@playwright/test'
+import { readFile, rm } from 'node:fs/promises'
+import { expect, test } from '@playwright/test'
+import { documentPage, launchWithFiles, shellPage, stopApp, tabNames } from './helpers'
 
-test('opens multiple files as native-tab-capable windows and deduplicates paths', async () => {
-  const directory = await mkdtemp(path.join(tmpdir(), 'remark-e2e-windows-'))
-  const userData = path.join(directory, 'user-data')
-  const firstFile = path.join(directory, 'first.md')
-  const secondFile = path.join(directory, 'second.md')
-  await writeFile(firstFile, '# First\n')
-  await writeFile(secondFile, '# Second\n')
-  const app = await electron.launch({
-    args: ['out/main/index.js', firstFile],
-    env: { ...process.env, REMARK_TEST_MODE: '1', REMARK_USER_DATA_DIR: userData },
-  })
-
+test('opens multiple files in one custom tab host and deduplicates paths', async () => {
+  const { app, directory, page } = await launchWithFiles({ 'first.md': '# First\n', 'second.md': '# Second\n' })
   try {
-    await app.firstWindow()
-    await app.evaluate(({ BrowserWindow }) => {
-      const state = globalThis as typeof globalThis & { remarkTabCalls?: number }
-      state.remarkTabCalls = 0
-      const firstWindow = BrowserWindow.getAllWindows()[0]
-      const original = firstWindow.addTabbedWindow
-      firstWindow.addTabbedWindow = (window) => {
-        state.remarkTabCalls = (state.remarkTabCalls ?? 0) + 1
-        original.call(firstWindow, window)
-      }
-    })
-    await app.evaluate(({ app: electronApp }, filePath) => {
-      electronApp.emit('open-file', { preventDefault() {} }, filePath)
-    }, secondFile)
-    await expect.poll(() => app.windows().length).toBe(2)
-
-    await app.evaluate(({ app: electronApp }, filePath) => {
-      electronApp.emit('open-file', { preventDefault() {} }, filePath)
-    }, firstFile)
-    await expect.poll(() => app.windows().length).toBe(2)
-
-    const tabCalls = await app.evaluate(() => (globalThis as typeof globalThis & { remarkTabCalls?: number }).remarkTabCalls)
-    expect(tabCalls).toBe(1)
-    await expect(app.windows()[1].getByRole('heading', { name: 'Second' })).toBeVisible()
+    await expect.poll(() => tabNames(page)).toEqual(['first.md', 'second.md'])
+    await expect.poll(() => app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows().length)).toBe(1)
+    await expect((await documentPage(app)).getByRole('heading', { name: 'Second' })).toBeVisible()
   } finally {
-    await app.close()
+    await stopApp(app)
     await rm(directory, { recursive: true, force: true })
   }
 })
 
-
 test('saves and switches only the focused document tab', async () => {
-  const directory = await mkdtemp(path.join(tmpdir(), 'remark-e2e-tab-isolation-'))
-  const firstFile = path.join(directory, 'first.md')
-  const secondFile = path.join(directory, 'second.md')
-  await writeFile(firstFile, '# First\n')
-  await writeFile(secondFile, '# Second\n')
-  const app = await electron.launch({
-    args: ['out/main/index.js', firstFile],
-    env: { ...process.env, REMARK_TEST_MODE: '1', REMARK_USER_DATA_DIR: path.join(directory, 'user-data') },
-  })
-
+  const { app, directory, page } = await launchWithFiles({ 'first.md': '# First\n', 'second.md': '# Second\n' })
+  const secondFile = `${directory}/second.md`
+  const firstFile = `${directory}/first.md`
   try {
-    const firstWindow = await app.firstWindow()
-    await expect(firstWindow.getByRole('heading', { name: 'First' })).toBeVisible()
-    await app.evaluate(({ app: electronApp }, filePath) => {
-      electronApp.emit('open-file', { preventDefault() {} }, filePath)
-    }, secondFile)
-    await expect.poll(() => app.windows().length).toBe(2)
-    const secondWindow = app.windows()[1]
-    await expect(secondWindow.getByRole('heading', { name: 'Second' })).toBeVisible()
-    const firstWindowId = await firstWindow.evaluate(() => window.remark.getBootstrap().then((info) => info.windowId))
-    const secondWindowId = await secondWindow.evaluate(() => window.remark.getBootstrap().then((info) => info.windowId))
-
-    await app.evaluate(({ BrowserWindow }, id) => {
-      const window = BrowserWindow.fromId(id)
-      window?.show()
-      window?.focus()
-    }, secondWindowId)
-    await secondWindow.getByRole('button', { name: '源码', exact: true }).click()
-    await secondWindow.getByRole('textbox', { name: 'Markdown 源码' }).fill('# Second edited\n\nOnly the second file.\n')
+    const second = await documentPage(app)
+    await page.getByRole('button', { name: '源码', exact: true }).click()
+    await second.getByRole('textbox', { name: 'Markdown 源码' }).fill('# Second edited\n\nOnly the second file.\n')
     await app.evaluate(({ Menu }) => {
-      const save = Menu.getApplicationMenu()?.items.find((item) => item.label === '文件')?.submenu?.items.find((item) => item.label === '保存')
-      save?.click()
+      Menu.getApplicationMenu()?.items.find((item) => item.label === '文件')?.submenu?.items.find((item) => item.label === '保存')?.click()
     })
     await expect.poll(() => readFile(secondFile, 'utf8')).toBe('# Second edited\n\nOnly the second file.\n')
     expect(await readFile(firstFile, 'utf8')).toBe('# First\n')
-    await secondWindow.getByRole('button', { name: '预览', exact: true }).click()
-    await expect(secondWindow.getByRole('heading', { name: 'Second edited' })).toBeVisible()
 
-    await app.evaluate(({ BrowserWindow }, id) => {
-      const window = BrowserWindow.fromId(id)
-      window?.show()
-      window?.focus()
-    }, firstWindowId)
-    await firstWindow.getByRole('button', { name: '源码', exact: true }).click()
-    await firstWindow.getByRole('textbox', { name: 'Markdown 源码' }).fill('# First edited\n')
+    await page.getByRole('tab', { name: 'first.md', exact: true }).click()
+    const first = await documentPage(app)
+    await page.getByRole('button', { name: '源码', exact: true }).click()
+    await first.getByRole('textbox', { name: 'Markdown 源码' }).fill('# First edited\n')
     await app.evaluate(({ Menu }) => {
-      const save = Menu.getApplicationMenu()?.items.find((item) => item.label === '文件')?.submenu?.items.find((item) => item.label === '保存')
-      save?.click()
+      Menu.getApplicationMenu()?.items.find((item) => item.label === '文件')?.submenu?.items.find((item) => item.label === '保存')?.click()
     })
     await expect.poll(() => readFile(firstFile, 'utf8')).toBe('# First edited\n')
     expect(await readFile(secondFile, 'utf8')).toBe('# Second edited\n\nOnly the second file.\n')
 
-    await app.evaluate(({ BrowserWindow }, id) => {
-      const window = BrowserWindow.fromId(id)
-      window?.show()
-      window?.focus()
-    }, secondWindowId)
-    await expect(secondWindow.getByRole('heading', { name: 'Second edited' })).toBeVisible()
-    await secondWindow.getByRole('button', { name: '源码', exact: true }).click()
-    await expect(secondWindow.getByRole('textbox', { name: 'Markdown 源码' })).toContainText('# Second edited')
-    await expect(secondWindow.getByRole('textbox', { name: 'Markdown 源码' })).not.toContainText('First edited')
+    await page.getByRole('tab', { name: 'second.md', exact: true }).click()
+    await expect(page.getByRole('button', { name: '源码', exact: true })).toHaveAttribute('aria-pressed', 'true')
+    await expect(second.getByRole('textbox', { name: 'Markdown 源码' })).toContainText('# Second edited')
+    await expect(second.getByRole('textbox', { name: 'Markdown 源码' })).not.toContainText('First edited')
   } finally {
-    app.process().kill('SIGKILL')
+    await stopApp(app)
     await rm(directory, { recursive: true, force: true })
   }
 })
 
 test('does not send document commands to another window when none is focused', async () => {
-  const directory = await mkdtemp(path.join(tmpdir(), 'remark-e2e-menu-focus-'))
-  const filePath = path.join(directory, 'first.md')
-  await writeFile(filePath, '# First\n')
-  const app = await electron.launch({
-    args: ['out/main/index.js', filePath],
-    env: { ...process.env, REMARK_TEST_MODE: '1', REMARK_USER_DATA_DIR: path.join(directory, 'user-data') },
-  })
-
+  const { app, directory, page } = await launchWithFiles({ 'first.md': '# First\n' })
   try {
-    const window = await app.firstWindow()
-    await window.getByRole('button', { name: '源码', exact: true }).click()
-    await window.getByRole('textbox', { name: 'Markdown 源码' }).fill('# Unsaved first\n')
+    const document = await documentPage(app)
+    await page.getByRole('button', { name: '源码', exact: true }).click()
+    await document.getByRole('textbox', { name: 'Markdown 源码' }).fill('# Unsaved first\n')
     await app.evaluate(({ BrowserWindow }) => {
       for (const window of BrowserWindow.getAllWindows()) window.blur()
     })
     await expect.poll(() => app.evaluate(({ BrowserWindow }) => BrowserWindow.getFocusedWindow()?.id ?? null)).toBeNull()
-
-    const sent = await app.evaluate(({ BrowserWindow, Menu }) => {
+    const sent = await app.evaluate(({ Menu, webContents }) => {
       const channels: string[] = []
-      for (const window of BrowserWindow.getAllWindows()) {
-        window.webContents.send = (channel: string) => { channels.push(channel) }
+      for (const contents of webContents.getAllWebContents()) {
+        if (contents.getURL().endsWith('index.html')) contents.send = (channel: string) => { channels.push(channel) }
       }
-      const save = Menu.getApplicationMenu()?.items.find((item) => item.label === '文件')?.submenu?.items.find((item) => item.label === '保存')
-      save?.click()
+      Menu.getApplicationMenu()?.items.find((item) => item.label === '文件')?.submenu?.items.find((item) => item.label === '保存')?.click()
       return channels
     })
     expect(sent).not.toContain('document:save')
-    expect(await readFile(filePath, 'utf8')).toBe('# First\n')
+    expect(await readFile(`${directory}/first.md`, 'utf8')).toBe('# First\n')
   } finally {
-    app.process().kill('SIGKILL')
+    await stopApp(app)
     await rm(directory, { recursive: true, force: true })
   }
 })
 
-
 test('quits after all clean document windows are closed', async () => {
-  const directory = await mkdtemp(path.join(tmpdir(), 'remark-e2e-close-all-'))
-  const firstFile = path.join(directory, 'first.md')
-  const secondFile = path.join(directory, 'second.md')
-  await writeFile(firstFile, '# First\n')
-  await writeFile(secondFile, '# Second\n')
-  const app = await electron.launch({
-    args: ['out/main/index.js', firstFile],
-    env: { ...process.env, REMARK_TEST_MODE: '1', REMARK_USER_DATA_DIR: path.join(directory, 'user-data') },
-  })
-
+  const { app, directory } = await launchWithFiles({ 'first.md': '# First\n', 'second.md': '# Second\n' })
   try {
-    await app.firstWindow()
-    await app.evaluate(({ app: electronApp }, filePath) => {
-      electronApp.emit('open-file', { preventDefault() {} }, filePath)
-    }, secondFile)
-    await expect.poll(() => app.windows().length).toBe(2)
     const child = app.process()
     await app.evaluate(({ BrowserWindow }) => {
       for (const window of BrowserWindow.getAllWindows()) window.close()
     })
     await expect.poll(() => child.exitCode).toBe(0)
   } finally {
-    try {
-      app.process().kill('SIGKILL')
-    } catch {
-      // The application has already exited.
-    }
+    try { await stopApp(app) } catch { /* Already exited. */ }
     await rm(directory, { recursive: true, force: true })
   }
 })
 
-
 test('opens global settings from the application menu and applies appearance to all documents', async () => {
-  const directory = await mkdtemp(path.join(tmpdir(), 'remark-e2e-global-settings-'))
-  const firstFile = path.join(directory, 'first.md')
-  const secondFile = path.join(directory, 'second.md')
-  await writeFile(firstFile, '# First\n')
-  await writeFile(secondFile, '# Second\n')
-  const app = await electron.launch({
-    args: ['out/main/index.js', firstFile],
-    env: { ...process.env, REMARK_TEST_MODE: '1', REMARK_USER_DATA_DIR: path.join(directory, 'user-data') },
-  })
-
+  const { app, directory, page } = await launchWithFiles({ 'first.md': '# First\n', 'second.md': '# Second\n' })
   try {
-    const firstWindow = await app.firstWindow()
-    await app.evaluate(({ app: electronApp }, filePath) => {
-      electronApp.emit('open-file', { preventDefault() {} }, filePath)
-    }, secondFile)
-    await expect.poll(() => app.windows().length).toBe(2)
-    const secondWindow = app.windows()[1]
-    await expect(secondWindow.getByRole('toolbar', { name: '文档格式' })).toBeVisible()
-    await secondWindow.keyboard.press('Meta+,')
-    await expect(secondWindow.getByRole('dialog', { name: '全局设置' })).toBeVisible()
-    await secondWindow.getByRole('button', { name: '深色', exact: true }).click()
-    await expect(firstWindow.locator('.app-shell')).toHaveAttribute('data-appearance', 'dark')
-    await expect(secondWindow.locator('.app-shell')).toHaveAttribute('data-appearance', 'dark')
-    await secondWindow.getByRole('button', { name: '关闭设置', exact: true }).click()
+    const second = await documentPage(app)
+    await second.keyboard.press(`${process.platform === 'darwin' ? 'Meta' : 'Control'}+,`)
+    await expect(page.getByRole('dialog', { name: '全局设置' })).toBeVisible()
+    await page.getByRole('button', { name: '深色', exact: true }).click()
+    await expect(page.locator('.app-shell')).toHaveAttribute('data-appearance', 'dark')
+    await expect(second.locator('.app-shell')).toHaveAttribute('data-appearance', 'dark')
+    await page.getByRole('button', { name: '关闭设置', exact: true }).click()
+    await page.getByRole('tab', { name: 'first.md', exact: true }).click()
+    const first = await documentPage(app)
+    await expect(first.locator('.app-shell')).toHaveAttribute('data-appearance', 'dark')
+    expect(await shellPage(app)).toBe(page)
   } finally {
-    await app.close()
+    await stopApp(app)
     await rm(directory, { recursive: true, force: true })
   }
 })

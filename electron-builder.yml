@@ -8,6 +8,8 @@ files:
   - LICENSE
   - NOTICE.md
   - build/icon.icns
+  - build/icon.ico
+  - node_modules/{electron-updater,builder-util-runtime,fs-extra,graceful-fs,jsonfile,universalify,js-yaml,argparse,lazy-val,lodash.escaperegexp,lodash.isequal,semver,tiny-typed-emitter,debug,sax,ms}/**
 asar: true
 mac:
   category: public.app-category.productivity
@@ -38,4 +40,37 @@ dmg:
       y: 180
       type: link
       path: /Applications
+win:
+  icon: build/icon.ico
+  target:
+    - target: nsis
+      arch: [x64]
+    - target: portable
+      arch: [x64]
+  fileAssociations:
+    - name: Markdown Document
+      description: Markdown document
+      role: Editor
+      ext:
+        - md
+        - markdown
+        - mdown
+        - mkd
+nsis:
+  oneClick: false
+  perMachine: false
+  allowToChangeInstallationDirectory: true
+  createDesktopShortcut: true
+  createStartMenuShortcut: true
+  shortcutName: ReMark
+  uninstallDisplayName: ReMark
+  deleteAppDataOnUninstall: false
+  artifactName: ${productName}-${version}-setup-${arch}.${ext}
+portable:
+  artifactName: ${productName}-portable-${arch}.${ext}
+  requestExecutionLevel: user
+publish:
+  provider: github
+  owner: RenQilei
+  repo: ReMark
 afterSign: scripts/notarize.mjs

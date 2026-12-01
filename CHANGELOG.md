@@ -2,6 +2,27 @@
 
 All notable changes to ReMark are documented here. Versions follow [Semantic Versioning](https://semver.org/).
 
+## [0.2.0-alpha.0] - 2026-12-02
+
+### Added
+
+- Added Windows x64 support with a per-user NSIS installer, file associations, desktop/start-menu shortcuts, and a registry-free portable executable.
+- Added an update panel with real GitHub Release asset selection, release notes, architecture, progress, and SHA-256 download links.
+- Enabled electron-updater for explicitly signed Windows NSIS builds, with signed-publisher verification and save-before-install confirmation.
+- Added verified manual replacement instructions for unsigned installers, portable builds, and macOS.
+
+### Fixed
+
+- Inserted new documents immediately after the active tab, including files opened through a second application instance, instead of always placing them at the far right.
+- Kept the formatting toolbar above the document tab strip and isolated document identity, file watching, editing, saving, recovery, external changes, and zoom by document View.
+- Preserved dirty state, undo history, editor mode, and zoom when moving documents between tabs and windows without reloading their Views.
+- Added cross-platform file display names, Windows menus, and an ICO icon generated from the confirmed Re and solid-arrow vector artwork.
+
+### Changed
+
+- Replaced native window tabs with a cross-platform document View host and explicit active-tab selection.
+- Built macOS and Windows packages in separate jobs, verified Windows installation/uninstallation and portable startup on a real Windows runner, and published one combined GitHub Release with filtered SHA-256 entries.
+
 ## [0.1.0-alpha.4] - 2026-11-26
 
 ### Fixed

@@ -14,13 +14,19 @@ const app = await electron.launch({
 })
 try {
   expect(await app.evaluate(({ app: electronApp }) => electronApp.getName())).toBe('ReMark')
+  const { version } = JSON.parse(await readFile(path.resolve('package.json'), 'utf8'))
+  expect(await app.evaluate(({ app: electronApp }) => electronApp.getVersion())).toBe(version)
   const asarPath = path.resolve('release/mac-arm64/ReMark.app/Contents/Resources/app.asar')
   const asarSize = (await stat(asarPath)).size
   const entries = asar.listPackage(asarPath, { isPack: false })
-  expect(entries.some((entry) => entry.replace(/^\/+/, '').startsWith('node_modules/'))).toBe(false)
+  const runtimeModules = new Set(['electron-updater', 'builder-util-runtime', 'fs-extra', 'graceful-fs', 'jsonfile', 'universalify', 'js-yaml', 'argparse', 'lazy-val', 'lodash.escaperegexp', 'lodash.isequal', 'semver', 'tiny-typed-emitter', 'debug', 'sax', 'ms'])
+  const includedModules = new Set(entries.map((entry) => entry.replace(/^\/+/, '')).filter((entry) => entry.startsWith('node_modules/')).map((entry) => entry.split('/')[1]).filter(Boolean))
+  expect([...includedModules].filter((module) => !runtimeModules.has(module))).toEqual([])
+  expect(includedModules.has('electron-updater')).toBe(true)
   expect(asarSize).toBeLessThanOrEqual(25 * 1024 * 1024)
 
-  const window = await app.firstWindow()
+  const shell = app.windows().find((page) => page.url().endsWith('tabs.html')) ?? await app.waitForEvent('window', { predicate: (page) => page.url().endsWith('tabs.html') })
+  const window = app.windows().find((page) => page.url().endsWith('index.html')) ?? await app.waitForEvent('window', { predicate: (page) => page.url().endsWith('index.html') })
   await expect(window.locator('.milkdown-host')).toHaveAttribute('data-ready', 'true')
   await expect(window.locator('.mermaid-preview svg')).toBeVisible({ timeout: 20_000 })
   await expect(window.locator('.mermaid-preview')).toContainText('打开文件')
@@ -31,7 +37,7 @@ try {
   await expect.poll(() => window.evaluate(() => window.devicePixelRatio)).toBeGreaterThan(initialViewport.pixelRatio)
   await expect.poll(() => window.evaluate(() => window.innerWidth)).toBeLessThan(initialViewport.width)
   await window.getByRole('combobox', { name: '缩放比例' }).selectOption('100')
-  await window.getByRole('button', { name: '源码', exact: true }).click()
+  await shell.getByRole('button', { name: '源码', exact: true }).click()
   await expect(window.getByRole('textbox', { name: 'Markdown 源码' })).toContainText('graph TD')
   await window.getByRole('textbox', { name: 'Markdown 源码' }).fill('# Packaged save\n')
   await app.evaluate(({ Menu }) => {

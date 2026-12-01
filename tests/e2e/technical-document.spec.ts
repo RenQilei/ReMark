@@ -2,6 +2,7 @@ import { copyFile, mkdtemp, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
 import { _electron as electron, expect, test } from '@playwright/test'
+import { appWindow, stopApp } from './helpers'
 
 async function launchFixture(fixtureName: string) {
   const directory = await mkdtemp(path.join(tmpdir(), 'remark-e2e-technical-'))
@@ -17,7 +18,7 @@ async function launchFixture(fixtureName: string) {
 test('renders technical markdown and preserves its source after a visual edit', async () => {
   const { app, directory } = await launchFixture('technical.md')
   try {
-    const window = await app.firstWindow()
+    const window = await appWindow(app)
     await expect(window.locator('.milkdown-host')).toHaveAttribute('data-ready', 'true')
     await expect(window.getByRole('heading', { name: '技术文档' })).toBeVisible()
     await expect(window.getByText('脚注内容会显示在文档中。')).toBeVisible()
@@ -37,7 +38,7 @@ test('renders technical markdown and preserves its source after a visual edit', 
     await expect(source).toContainText('<script>window.__remarkUnsafe = true</script>')
     await expect(source).toContainText('技术文档 编辑')
   } finally {
-    app.process().kill('SIGKILL')
+    await stopApp(app)
     await rm(directory, { recursive: true, force: true })
   }
 })
@@ -45,13 +46,13 @@ test('renders technical markdown and preserves its source after a visual edit', 
 test('does not execute malicious HTML or diagram content', async () => {
   const { app, directory } = await launchFixture('adversarial.html.md')
   try {
-    const window = await app.firstWindow()
+    const window = await appWindow(app)
     await expect(window.locator('.milkdown-host')).toHaveAttribute('data-ready', 'true')
     await expect(window.locator('.raw-html-preview iframe')).toHaveCount(0)
     await expect(window.locator('.raw-html-preview script')).toHaveCount(0)
     expect(await window.evaluate(() => (window as unknown as { __remarkUnsafe?: boolean }).__remarkUnsafe)).not.toBe(true)
   } finally {
-    app.process().kill('SIGKILL')
+    await stopApp(app)
     await rm(directory, { recursive: true, force: true })
   }
 })
@@ -60,7 +61,7 @@ test('does not execute malicious HTML or diagram content', async () => {
 test('renders Chinese and multiline Mermaid labels as safe SVG text', async () => {
   const { app, directory } = await launchFixture('mermaid-labels.md')
   try {
-    const window = await app.firstWindow()
+    const window = await appWindow(app)
     const preview = window.locator('.mermaid-preview')
     await expect(preview.locator('svg')).toBeVisible({ timeout: 20_000 })
     await expect(preview).toContainText('用户触点')
@@ -86,7 +87,7 @@ test('renders Chinese and multiline Mermaid labels as safe SVG text', async () =
     await window.getByRole('button', { name: '源码', exact: true }).click()
     await expect(source).toContainText('```mermaid')
   } finally {
-    app.process().kill('SIGKILL')
+    await stopApp(app)
     await rm(directory, { recursive: true, force: true })
   }
 })

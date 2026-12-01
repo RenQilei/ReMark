@@ -1,0 +1,1 @@
+declare const __REMARK_WINDOWS_SIGNED__: boolean

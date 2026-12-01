@@ -2,6 +2,7 @@ import { copyFile, mkdtemp, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
 import { _electron as electron, expect, test } from '@playwright/test'
+import { appWindow, stopApp } from './helpers'
 
 test('wraps long code inside cells and sizes columns from their content', async () => {
   const directory = await mkdtemp(path.join(tmpdir(), 'remark-e2e-table-'))
@@ -13,7 +14,7 @@ test('wraps long code inside cells and sizes columns from their content', async 
   })
 
   try {
-    const window = await app.firstWindow()
+    const window = await appWindow(app)
     await expect(window.locator('.milkdown-host')).toHaveAttribute('data-ready', 'true')
     const table = window.locator('.milkdown-table-block table:visible').first()
     await expect(table).toBeVisible()
@@ -32,7 +33,7 @@ test('wraps long code inside cells and sizes columns from their content', async 
     const code = table.locator('code').first()
     await expect(code).toHaveCSS('overflow-wrap', 'anywhere')
   } finally {
-    app.process().kill('SIGKILL')
+    await stopApp(app)
     await rm(directory, { recursive: true, force: true })
   }
 })

@@ -1,8 +1,8 @@
 {
   "name": "remark-editor",
-  "version": "0.1.0-alpha.4",
+  "version": "0.2.0-alpha.0",
   "private": true,
-  "description": "A document-first Markdown reader and editor for macOS",
+  "description": "A document-first Markdown reader and editor for macOS and Windows",
   "main": "out/main/index.js",
   "license": "GPL-3.0-only",
   "type": "module",
@@ -18,6 +18,8 @@
     "dist:mac": "npm run build && node scripts/build-dmg.mjs",
     "dist:mac:unsigned": "npm run build && node scripts/build-dmg.mjs --unsigned",
     "dist:mac:x64": "npm run build && node scripts/build-dmg.mjs --unsigned --x64",
+    "dist:win:x64": "npm run build && node scripts/build-windows.mjs --unsigned",
+    "smoke:windows": "node scripts/smoke-windows.mjs",
     "smoke:packaged": "node scripts/smoke-packaged.mjs",
     "benchmark:startup": "node scripts/benchmark-startup.mjs",
     "checksums": "node scripts/checksums.mjs"
@@ -66,5 +68,8 @@
   "author": {
     "name": "RenQilei",
     "email": "renqilei@gmail.com"
+  },
+  "dependencies": {
+    "electron-updater": "^6.8.11"
   }
 }

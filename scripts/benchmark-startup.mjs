@@ -16,7 +16,7 @@ for (let run = 1; run <= 3; run += 1) {
     env: { ...process.env, REMARK_TEST_MODE: '1', REMARK_USER_DATA_DIR: path.join(directory, 'user-data') },
   })
   try {
-    const window = await app.firstWindow()
+    const window = app.windows().find((page) => page.url().endsWith('index.html')) ?? await app.waitForEvent('window', { predicate: (page) => page.url().endsWith('index.html') })
     await window.locator('.milkdown-host[data-ready="true"]').waitFor({ timeout: 30_000 })
     const startupMs = Math.round(performance.now() - startedAt)
     await window.waitForTimeout(250)

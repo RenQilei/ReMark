@@ -2,6 +2,7 @@ import { mkdtemp, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
 import { _electron as electron, expect, test } from '@playwright/test'
+import { appWindow } from './helpers'
 import type { ElectronApplication } from '@playwright/test'
 
 async function stop(app: ElectronApplication): Promise<void> {
@@ -27,7 +28,7 @@ test('keeps content through 50 unsaved mode switches', async () => {
   test.setTimeout(90_000)
   const { app, directory } = await launch('# Original\n')
   try {
-    const window = await app.firstWindow()
+    const window = await appWindow(app)
     await window.getByRole('button', { name: '源码', exact: true }).click()
     await window.getByRole('textbox', { name: 'Markdown 源码' }).fill('# Persistent\n\n中文内容\n')
     for (let index = 0; index < 25; index += 1) {
@@ -56,7 +57,7 @@ test('opens a one-megabyte technical document within the performance budget', as
   const { app, directory } = await launch(markdown)
   try {
     const startedAt = Date.now()
-    const window = await app.firstWindow()
+    const window = await appWindow(app)
     await expect(window.locator('.milkdown-host')).toHaveAttribute('data-ready', 'true', { timeout: 30_000 })
     expect(Date.now() - startedAt).toBeLessThan(30_000)
     await window.getByRole('button', { name: '源码', exact: true }).click()

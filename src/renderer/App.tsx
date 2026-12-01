@@ -5,13 +5,12 @@ import type { BootstrapInfo } from '../shared/api'
 import { MarkdownDocumentSession } from '../shared/documents'
 import type { DocumentSnapshot, EditorAnchor, EditorMode } from '../shared/documents'
 import type { OpenedFile } from '../shared/files'
+import { fileDisplayName } from '../shared/files'
+import type { DocumentCommand } from '../shared/tabs'
 import { defaultSettings } from '../shared/settings'
 import type { AppSettings, DocumentFont } from '../shared/settings'
 import { demoMarkdown } from './components/DemoDocument'
-import { EditorToolbar } from './components/EditorToolbar'
 import { EmptyState } from './components/EmptyState'
-import { ModeSwitch } from './components/ModeSwitch'
-import { SettingsPanel } from './components/SettingsPanel'
 import { FindReplace } from './components/FindReplace'
 import { DocumentOutline } from './components/DocumentOutline'
 import { documentHeadings } from './editor/markdown/outline'
@@ -19,9 +18,9 @@ import { EditorHost } from './editor/EditorHost'
 import type { EditorAction, EditorController } from './editor/types'
 
 const fontFamilies: Record<DocumentFont, string> = {
-  system: '-apple-system, BlinkMacSystemFont, "SF Pro Text", "PingFang SC", sans-serif',
-  serif: '"Songti SC", "Iowan Old Style", "Source Han Serif SC", serif',
-  mono: 'ui-monospace, SFMono-Regular, Menlo, Monaco, monospace',
+  system: 'system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif',
+  serif: '"Songti SC", "Iowan Old Style", "Source Han Serif SC", "SimSun", serif',
+  mono: 'ui-monospace, SFMono-Regular, Menlo, Consolas, "Cascadia Mono", monospace',
 }
 
 export function App() {
@@ -36,10 +35,10 @@ export function App() {
   const [anchor, setAnchor] = useState<EditorAnchor | null>(null)
   const [viewportAnchor, setViewportAnchor] = useState<EditorAnchor | null>(null)
   const [epoch, setEpoch] = useState(0)
-  const [settingsOpen, setSettingsOpen] = useState(false)
   const [findOpen, setFindOpen] = useState(false)
   const [outlineOpen, setOutlineOpen] = useState(false)
   const [closeRequested, setCloseRequested] = useState(false)
+  const [updateRequested, setUpdateRequested] = useState(false)
   const [externalChange, setExternalChange] = useState<OpenedFile | null>(null)
   const [errorMessage, setErrorMessage] = useState<string | null>(null)
   const [systemDark, setSystemDark] = useState(() => window.matchMedia('(prefers-color-scheme: dark)').matches)
@@ -77,14 +76,14 @@ export function App() {
       setSavedSource(initialSavedSource)
       setSettings(currentSettings)
       setMode(initialMode)
-      document.title = info.filePath?.split('/').pop() ?? (info.demo ? '产品手记.md' : info.isNew ? '未命名.md' : 'ReMark')
+      document.title = (info.filePath ? fileDisplayName(info.filePath) : null) ?? (info.demo ? '产品手记.md' : info.isNew ? '未命名.md' : 'ReMark')
     })
     const subscriptions = [
       window.remark.onSettingsChanged(setSettings),
-      window.remark.onOpenSettings(() => setSettingsOpen(true)),
       window.remark.onRequestOpen(() => void window.remark.requestOpen()),
       window.remark.onNewDocument(() => void window.remark.newDocument()),
       window.remark.onCloseRequested(() => setCloseRequested(true)),
+      window.remark.onUpdateSaveRequested(() => setUpdateRequested(true)),
     ]
     return () => subscriptions.forEach((unsubscribe) => unsubscribe())
   }, [])
@@ -101,7 +100,7 @@ export function App() {
         setFileState(opened)
         setSavedSource(markdownToSave)
         setBootstrap((current) => current ? { ...current, filePath: opened.filePath, isNew: false } : current)
-        document.title = opened.filePath.split('/').pop() ?? 'ReMark'
+        document.title = fileDisplayName(opened.filePath) || 'ReMark'
       }
       return opened
     } catch (error) {
@@ -122,7 +121,7 @@ export function App() {
         setFileState(opened)
         setSavedSource(markdownToSave)
         setBootstrap((current) => current ? { ...current, filePath: opened.filePath, isNew: false } : current)
-        document.title = opened.filePath.split('/').pop() ?? 'ReMark'
+        document.title = fileDisplayName(opened.filePath) || 'ReMark'
       }
       return opened
     } catch {
@@ -174,7 +173,7 @@ export function App() {
       setEpoch((value) => value + 1)
     })
   }
-  const changeMode = (nextMode: EditorMode) => {
+  const changeMode = useCallback((nextMode: EditorMode) => {
     const readingAnchor = editorRef.current?.getViewportAnchor() ?? null
     const latestMarkdown = editorRef.current?.getMarkdown()
     if (latestMarkdown !== null && latestMarkdown !== undefined && latestMarkdown !== source) {
@@ -187,7 +186,7 @@ export function App() {
     setAnchor(snapshot?.anchor ?? null)
     setViewportAnchor(snapshot?.viewportAnchor ?? null)
     setMode(nextMode)
-  }
+  }, [anchor, mode, source])
   const handleEditorChange = useCallback((markdown: string, nextAnchor: EditorAnchor) => {
     if (mode === 'visual') sessionRef.current?.updateVisual(markdown, nextAnchor)
     else sessionRef.current?.updateSource(markdown, nextAnchor)
@@ -221,7 +220,7 @@ export function App() {
     if (key === ',') {
       event.preventDefault()
       event.stopPropagation()
-      setSettingsOpen(true)
+      void window.remark.openSettings()
       return
     }
     if (!event.altKey && (key === '=' || key === '+' || event.code === 'NumpadAdd')) {
@@ -279,7 +278,7 @@ export function App() {
   const beforeCursor = source.slice(0, cursorOffset)
   const cursorLine = beforeCursor.split('\n').length
   const cursorColumn = cursorOffset - beforeCursor.lastIndexOf('\n')
-  const handleToolbarAction = (action: EditorAction) => {
+  const handleToolbarAction = useCallback((action: EditorAction) => {
     if (action === 'image') {
       void window.remark.importImages().then((paths) => {
         for (const assetPath of paths) editorRef.current?.insert(`\n![替代文字](${assetPath})\n`)
@@ -287,36 +286,40 @@ export function App() {
       return
     }
     editorRef.current?.perform(action)
-  }
-  const updateSettings = (patch: Partial<AppSettings>) => void window.remark.updateSettings(patch).then(setSettings)
+  }, [])
+  useEffect(() => window.remark.onDocumentCommand((command: DocumentCommand) => {
+    if (command.type === 'action') handleToolbarAction(command.action)
+    else if (command.type === 'mode') changeMode(command.mode)
+    else if (command.type === 'find') {
+      setOutlineOpen(false)
+      setFindOpen(true)
+    } else {
+      setFindOpen(false)
+      setOutlineOpen((value) => !value)
+    }
+  }), [changeMode, handleToolbarAction])
   const resolvedAppearance = settings.appearance === 'system' ? (systemDark ? 'dark' : 'light') : settings.appearance
-  const settingsDialog = settingsOpen ? <SettingsPanel settings={settings} onChange={updateSettings} onClose={() => setSettingsOpen(false)} /> : null
   const shellStyle = {
     '--document-width': `${settings.contentWidth}px`,
     '--document-font-size': `${settings.fontSize}px`,
     '--document-line-height': settings.lineHeight,
     '--document-font-family': fontFamilies[settings.fontFamily],
   } as React.CSSProperties
-  const documentName = fileState?.filePath.split('/').pop() ?? bootstrap?.filePath?.split('/').pop() ?? (bootstrap?.demo ? '产品手记.md' : '未命名.md')
+  const documentName = (fileState?.filePath ? fileDisplayName(fileState.filePath) : null) ?? (bootstrap?.filePath ? fileDisplayName(bootstrap.filePath) : null) ?? (bootstrap?.demo ? '产品手记.md' : '未命名.md')
+  useEffect(() => {
+    if (bootstrap) window.remark.presentDocument({ title: documentName, dirty, mode })
+  }, [bootstrap, dirty, documentName, mode])
 
   if (!hasDocument) {
     return (
       <div className="app-shell empty-shell" data-theme={settings.theme} data-appearance={resolvedAppearance} style={shellStyle}>
-        <div className="empty-titlebar"><span>ReMark</span></div>
         <EmptyState onOpen={() => void window.remark.requestOpen()} onNew={() => void window.remark.newDocument()} />
-        {settingsDialog}
       </div>
     )
   }
 
   return (
-    <div className="app-shell" data-theme={settings.theme} data-appearance={resolvedAppearance} style={shellStyle}>
-      <header className="window-toolbar">
-        <div className="document-identity"><span className="document-name">{documentName}</span>{dirty && <span className="dirty-dot" aria-label="未保存" />}</div>
-        <EditorToolbar onAction={handleToolbarAction} onFind={() => { setOutlineOpen(false); setFindOpen(true) }} onOutline={() => { setFindOpen(false); setOutlineOpen((value) => !value) }} />
-        <ModeSwitch mode={mode} onChange={changeMode} />
-      </header>
-
+    <div className="app-shell document-shell" data-theme={settings.theme} data-appearance={resolvedAppearance} style={shellStyle}>
       <main className={`editor-surface ${mode === 'source' ? 'source-mode' : ''}`}>
         <EditorHost ref={editorRef} documentId={bootstrap?.windowId ?? -1} mode={mode} markdown={source} anchor={anchor} viewportAnchor={viewportAnchor} onBaselineReady={handleVisualBaseline} epoch={epoch} onChange={handleEditorChange} />
       </main>
@@ -329,9 +332,10 @@ export function App() {
         <div className="status-details"><span className="status-summary">{dirty ? '未保存' : '已保存于本机'}{' · CommonMark + GFM'}</span><ZoomControl factor={zoomFactor} onChange={changeZoom} onStep={stepZoom} /></div>
       </footer>}
       {errorMessage && <div className="save-error" role="alert">{errorMessage}<button type="button" onClick={() => setErrorMessage(null)}>关闭</button></div>}
-      {settingsDialog}
 
-      {closeRequested && <div className="settings-backdrop"><section className="document-dialog" role="alertdialog" aria-label="未保存的修改"><h2>要保存对“{documentName}”的修改吗？</h2><p>不保存的修改将无法从当前文档中恢复。</p><div className="dialog-actions"><button type="button" className="secondary-button" onClick={() => setCloseRequested(false)}>取消</button><button type="button" className="secondary-button" onClick={() => void window.remark.closeWindow(true)}>不保存</button><button type="button" className="primary-button" onClick={() => void saveDocument().then((opened) => opened && window.remark.closeWindow(false))}>保存</button></div></section></div>}
+      {updateRequested && <div className="settings-backdrop"><section className="document-dialog" role="alertdialog" aria-label="更新前保存"><h2>安装更新前保存“{documentName}”吗？</h2><p>全部未保存文档保存成功后，ReMark 才会覆盖当前安装并重新启动。也可以取消更新，继续编辑。</p><div className="dialog-actions"><button type="button" className="secondary-button" onClick={() => { setUpdateRequested(false); void window.remark.cancelUpdateInstall() }}>取消更新</button><button type="button" className="primary-button" onClick={() => void saveDocument().then((opened) => { if (opened) { setUpdateRequested(false); void window.remark.updateReady() } })}>保存并继续</button></div></section></div>}
+
+      {closeRequested && <div className="settings-backdrop"><section className="document-dialog" role="alertdialog" aria-label="未保存的修改"><h2>要保存对“{documentName}”的修改吗？</h2><p>不保存的修改将无法从当前文档中恢复。</p><div className="dialog-actions"><button type="button" className="secondary-button" onClick={() => { setCloseRequested(false); void window.remark.cancelClose() }}>取消</button><button type="button" className="secondary-button" onClick={() => void window.remark.closeWindow(true)}>不保存</button><button type="button" className="primary-button" onClick={() => void saveDocument().then((opened) => opened && window.remark.closeWindow(false))}>保存</button></div></section></div>}
 
       {externalChange && <div className="settings-backdrop"><section className="document-dialog" role="alertdialog" aria-label="文件已在外部修改"><h2>文件已被其他应用修改</h2><p>你的未保存修改仍然保留。可以重新加载磁盘版本，或把当前版本另存为副本。</p><div className="dialog-actions"><button type="button" className="secondary-button" onClick={() => setExternalChange(null)}>保留我的版本</button><button type="button" className="secondary-button" onClick={() => void saveDocumentAs().then((opened) => opened && setExternalChange(null))}>另存副本</button><button type="button" className="primary-button" onClick={acceptExternalChange}>重新加载</button></div></section></div>}
     </div>

@@ -2,6 +2,7 @@ import { mkdtemp, readFile, readdir, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
 import { _electron as electron, expect, test } from '@playwright/test'
+import { appWindow, stopApp } from './helpers'
 
 async function fixture() {
   const directory = await mkdtemp(path.join(tmpdir(), 'remark-e2e-file-'))
@@ -22,7 +23,7 @@ test('opens, edits and saves a real file through the application menu', async ()
   const { directory, userData, filePath } = await fixture()
   const app = await launch(userData, filePath)
   try {
-    const window = await app.firstWindow()
+    const window = await appWindow(app)
     await window.getByRole('button', { name: '源码', exact: true }).click()
     const editor = window.getByRole('textbox', { name: 'Markdown 源码' })
     await expect(editor).toContainText('# Original')
@@ -44,7 +45,7 @@ test('protects unsaved edits when the file changes on disk', async () => {
   const { directory, userData, filePath } = await fixture()
   const app = await launch(userData, filePath)
   try {
-    const window = await app.firstWindow()
+    const window = await appWindow(app)
     await window.getByRole('button', { name: '源码', exact: true }).click()
     const editor = window.getByRole('textbox', { name: 'Markdown 源码' })
     await editor.fill('# My unsaved version\n')
@@ -62,7 +63,7 @@ test('asks before closing a dirty document and allows discarding explicitly', as
   const { directory, userData, filePath } = await fixture()
   const app = await launch(userData, filePath)
   try {
-    const window = await app.firstWindow()
+    const window = await appWindow(app)
     await window.getByRole('button', { name: '源码', exact: true }).click()
     await window.getByRole('textbox', { name: 'Markdown 源码' }).fill('# Unsaved close\n')
     await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0]?.close())
@@ -78,20 +79,20 @@ test('asks before closing a dirty document and allows discarding explicitly', as
 test('restores unsaved content after a process crash', async () => {
   const { directory, userData, filePath } = await fixture()
   const firstApp = await launch(userData, filePath)
-  const firstWindow = await firstApp.firstWindow()
+  const firstWindow = await appWindow(firstApp)
   await firstWindow.getByRole('button', { name: '源码', exact: true }).click()
   await firstWindow.getByRole('textbox', { name: 'Markdown 源码' }).fill('# Recover me\n')
   await expect.poll(async () => (await readdir(path.join(userData, 'recovery')).catch(() => [])).length).toBeGreaterThan(0)
-  firstApp.process().kill('SIGKILL')
+  await stopApp(firstApp)
 
   const secondApp = await launch(userData)
   try {
-    const recoveredWindow = await secondApp.firstWindow()
+    const recoveredWindow = await appWindow(secondApp)
     const editor = recoveredWindow.getByRole('textbox', { name: 'Markdown 源码' })
     await expect(editor).toBeVisible()
     await expect(editor).toContainText('# Recover me')
   } finally {
-    secondApp.process().kill('SIGKILL')
+    await stopApp(secondApp)
     await rm(directory, { recursive: true, force: true })
   }
 })

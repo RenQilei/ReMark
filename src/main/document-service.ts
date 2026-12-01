@@ -1,4 +1,5 @@
-import { BrowserWindow, dialog } from 'electron'
+import { dialog } from 'electron'
+import type { BrowserWindow, WebContents } from 'electron'
 import { randomUUID } from 'node:crypto'
 import { constants, watch } from 'node:fs'
 import { copyFile, mkdir } from 'node:fs/promises'
@@ -18,7 +19,9 @@ interface RegisterOptions {
 }
 
 interface DocumentState {
-  window: BrowserWindow
+  contents: WebContents
+  owner: () => BrowserWindow | null
+  close: () => void
   demo: boolean
   isNew: boolean
   filePath: string | null
@@ -38,9 +41,11 @@ export class DocumentService {
 
   constructor(private readonly files: FileService, private readonly recovery: RecoveryService) {}
 
-  register(window: BrowserWindow, filePath: string | null, options: RegisterOptions): void {
-    this.states.set(window.id, {
-      window,
+  register(contents: WebContents, owner: () => BrowserWindow | null, close: () => void, filePath: string | null, options: RegisterOptions): void {
+    this.states.set(contents.id, {
+      contents,
+      owner,
+      close,
       demo: options.demo,
       isNew: options.isNew,
       filePath,
@@ -56,8 +61,8 @@ export class DocumentService {
     })
   }
 
-  async bootstrap(windowId: number): Promise<BootstrapInfo> {
-    const state = this.requireState(windowId)
+  async bootstrap(documentId: number): Promise<BootstrapInfo> {
+    const state = this.requireState(documentId)
     if (state.filePath && !state.opened) {
       state.opened = await this.files.open(state.filePath)
       this.watch(state)
@@ -69,7 +74,7 @@ export class DocumentService {
       state.dirty = recovered.markdown !== recovered.savedMarkdown
     }
     return {
-      windowId,
+      windowId: documentId,
       demo: state.demo,
       isNew: state.isNew,
       filePath: state.filePath,
@@ -78,23 +83,22 @@ export class DocumentService {
     }
   }
 
-  isDirty(windowId: number): boolean {
-    return this.states.get(windowId)?.dirty ?? false
+  isDirty(documentId: number): boolean {
+    return this.states.get(documentId)?.dirty ?? false
   }
 
-  shouldForceClose(windowId: number): boolean {
-    return this.states.get(windowId)?.forceClose ?? false
+  shouldForceClose(documentId: number): boolean {
+    return this.states.get(documentId)?.forceClose ?? false
   }
 
-  setDirty(windowId: number, dirty: boolean): void {
-    const state = this.requireState(windowId)
+  setDirty(documentId: number, dirty: boolean): void {
+    const state = this.requireState(documentId)
     state.dirty = dirty
-    state.window.setDocumentEdited(dirty)
   }
 
-  async save(windowId: number, markdown: string): Promise<OpenedFile | null> {
-    const state = this.requireState(windowId)
-    if (!state.filePath || !state.opened) return this.saveAs(windowId, markdown)
+  async save(documentId: number, markdown: string): Promise<OpenedFile | null> {
+    const state = this.requireState(documentId)
+    if (!state.filePath || !state.opened) return this.saveAs(documentId, markdown)
     const result = await this.files.save({
       filePath: state.filePath,
       markdown,
@@ -104,14 +108,14 @@ export class DocumentService {
     })
     state.opened = { ...state.opened, markdown, hash: result.hash, fingerprint: result.fingerprint }
     state.lastExternalHash = result.hash
-    this.setDirty(windowId, false)
+    this.setDirty(documentId, false)
     await this.recovery.clear(state.recoveryId)
     return state.opened
   }
 
-  async saveAs(windowId: number, markdown: string): Promise<OpenedFile | null> {
-    const state = this.requireState(windowId)
-    const result = await dialog.showSaveDialog(state.window, {
+  async saveAs(documentId: number, markdown: string): Promise<OpenedFile | null> {
+    const state = this.requireState(documentId)
+    const result = await dialog.showSaveDialog(this.owner(state), {
       title: '保存 Markdown 文件',
       defaultPath: state.filePath ?? '未命名.md',
       filters: [{ name: 'Markdown', extensions: ['md'] }],
@@ -123,15 +127,14 @@ export class DocumentService {
     state.opened = opened
     state.isNew = false
     state.lastExternalHash = opened.hash
-    state.window.setTitle(path.basename(result.filePath))
-    this.setDirty(windowId, false)
+    this.setDirty(documentId, false)
     this.watch(state)
     await this.recovery.clear(state.recoveryId)
     return opened
   }
 
-  async writeRecovery(windowId: number, input: { markdown: string; savedMarkdown: string; mode: EditorMode; dirty: boolean }): Promise<void> {
-    const state = this.requireState(windowId)
+  async writeRecovery(documentId: number, input: { markdown: string; savedMarkdown: string; mode: EditorMode; dirty: boolean }): Promise<void> {
+    const state = this.requireState(documentId)
     const snapshot: RecoverySnapshot = {
       id: state.recoveryId,
       filePath: state.filePath,
@@ -145,31 +148,31 @@ export class DocumentService {
     else await this.recovery.clear(state.recoveryId)
   }
 
-  async acceptExternal(windowId: number, opened: OpenedFile): Promise<void> {
-    const state = this.requireState(windowId)
+  async acceptExternal(documentId: number, opened: OpenedFile): Promise<void> {
+    const state = this.requireState(documentId)
     if (state.filePath !== opened.filePath) throw new Error('External document path mismatch')
     state.opened = opened
     state.lastExternalHash = opened.hash
-    this.setDirty(windowId, false)
+    this.setDirty(documentId, false)
     await this.recovery.clear(state.recoveryId)
   }
 
-  async close(windowId: number, discard: boolean): Promise<void> {
-    const state = this.requireState(windowId)
+  async close(documentId: number, discard: boolean): Promise<void> {
+    const state = this.requireState(documentId)
     if (discard) await this.recovery.clear(state.recoveryId)
     state.forceClose = true
-    state.window.close()
+    state.close()
   }
 
-  async importImages(windowId: number): Promise<string[]> {
-    const state = this.requireState(windowId)
-    const result = await dialog.showOpenDialog(state.window, {
+  async importImages(documentId: number): Promise<string[]> {
+    const state = this.requireState(documentId)
+    const result = await dialog.showOpenDialog(this.owner(state), {
       title: '插入图片',
       properties: ['openFile', 'multiSelections'],
       filters: [{ name: '图片', extensions: ['png', 'jpg', 'jpeg', 'gif', 'webp', 'svg', 'avif'] }],
     })
     if (result.canceled || result.filePaths.length === 0) return []
-    const choice = await dialog.showMessageBox(state.window, {
+    const choice = await dialog.showMessageBox(this.owner(state), {
       type: 'question',
       title: '图片保存方式',
       message: '复制到文档旁的 assets 目录，还是仅插入原始路径？',
@@ -179,7 +182,7 @@ export class DocumentService {
     })
     if (choice.response === 2) return []
     if (choice.response === 0 && !state.filePath) {
-      await dialog.showMessageBox(state.window, { type: 'info', message: '请先保存文档，再复制图片到文档旁。' })
+      await dialog.showMessageBox(this.owner(state), { type: 'info', message: '请先保存文档，再复制图片到文档旁。' })
       return []
     }
 
@@ -206,8 +209,8 @@ export class DocumentService {
     return paths
   }
 
-  resolveAsset(windowId: number, assetPath: string): string {
-    const state = this.requireState(windowId)
+  resolveAsset(documentId: number, assetPath: string): string {
+    const state = this.requireState(documentId)
     if (path.isAbsolute(assetPath)) {
       const resolved = path.resolve(assetPath)
       if (!state.allowedAssets.has(resolved)) throw new Error('Asset is not authorized for this document')
@@ -221,15 +224,21 @@ export class DocumentService {
     return resolved
   }
 
-  unregister(windowId: number): void {
-    const state = this.states.get(windowId)
+  unregister(documentId: number): void {
+    const state = this.states.get(documentId)
     if (!state) return
     this.unwatch(state)
-    this.states.delete(windowId)
+    this.states.delete(documentId)
   }
 
-  private requireState(windowId: number): DocumentState {
-    const state = this.states.get(windowId)
+  private owner(state: DocumentState): BrowserWindow {
+    const window = state.owner()
+    if (!window || window.isDestroyed()) throw new Error('Document window is no longer available')
+    return window
+  }
+
+  private requireState(documentId: number): DocumentState {
+    const state = this.states.get(documentId)
     if (!state) throw new Error('Unknown document window')
     return state
   }
@@ -261,9 +270,9 @@ export class DocumentService {
         return
       }
       state.lastExternalHash = opened.hash
-      if (!state.window.isDestroyed()) state.window.webContents.send('document:external-change', opened)
+      if (!state.contents.isDestroyed()) state.contents.send('document:external-change', opened)
     } catch {
-      if (!state.window.isDestroyed()) state.window.webContents.send('document:external-missing', filePath)
+      if (!state.contents.isDestroyed()) state.contents.send('document:external-missing', filePath)
     }
   }
 

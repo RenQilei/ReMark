@@ -1,32 +1,24 @@
 # Maintainer release guide
 
-This guide is for maintainers. User installation and source-build instructions belong in `README.md` and `Readme.zh-CN.md`.
+This guide is for maintainers. User installation, verification, and update instructions belong in `README.md` and `Readme.zh-CN.md`.
 
-## Repository bootstrap
+## Repository and version decisions
 
-The first public release tag is `v0.1.0-alpha.0`. The responsive toolbar fix is released as `v0.1.0-alpha.1`, and the editor, table, and native-tab fixes are released as `v0.1.0-alpha.2`. The Mermaid, zoom, clean-state, and packaging improvements are released as `v0.1.0-alpha.3`. The zoom repair, global-settings clarification, Preview naming, and ReMark branding are released as `v0.1.0-alpha.4`. Before configuring remotes, confirm the GitHub and Gitee repository URLs, public visibility, and the initial public branch. The intended branch is `main`; do not rename or push the current working branch without confirmation.
+The public branch is `main`. Public remotes are `https://github.com/RenQilei/ReMark.git` and `https://gitee.com/renqilei/remark.git`. Confirm repository visibility and access before changing remotes. Do not force-push, move an existing public tag, or replace a published asset with a different build.
 
-`scripts/setup-remotes.mjs` validates repository URLs, refuses credential-bearing URLs and existing remote replacement, and performs no changes by default:
+Never assume that a fix, update, or upgrade keeps the current version number. Make an explicit version decision before committing or tagging a release. If the intended next version is unclear, ask the maintainer instead of retaining the current version by default.
+
+The Windows platform, custom Tab host, and update changes are released as `0.2.0-alpha.0`, tag `v0.2.0-alpha.0`. Existing `0.1.x` tags and Releases remain unchanged.
 
 ```bash
-node scripts/setup-remotes.mjs --github '<confirmed-github-url>' --gitee '<confirmed-gitee-url>'
-node scripts/setup-remotes.mjs --github '<confirmed-github-url>' --gitee '<confirmed-gitee-url>' --apply
+npm version 0.2.0-alpha.0 --no-git-tag-version
 ```
 
-Creating repositories, renaming the working branch, committing, tagging, and pushing remain separate confirmed actions. `gh` CLI can be used for GitHub repository creation after authentication; Gitee repository creation requires its web interface or an authorized API token.
-
-## Version decisions
-
-Never assume that a fix, update, or upgrade keeps the current version number. Make an explicit version decision before committing or tagging a release. If the intended next version is unclear, ask the maintainer instead of retaining the current version by default. Never overwrite published artifacts with a different build under the same version or tag.
-
-## Release channels
-
-- **Prerelease:** Produces ad-hoc-signed DMGs with `unsigned` in the filename and release notes. It must never be presented as a notarized or stable build.
-- **Stable:** Requires Developer ID signing and Apple notarization. The workflow fails if any required credential is missing.
-
-Apple Silicon and Intel packages are built separately. Do not describe them as a universal binary.
+`scripts/setup-remotes.mjs` validates repository URLs, refuses credential-bearing URLs and existing remote replacement, and performs no changes by default. Creating repositories, committing, tagging, and pushing are separate actions.
 
 ## Required checks
+
+Run the complete local checks on macOS:
 
 ```bash
 npm ci
@@ -36,116 +28,109 @@ npm test
 npm run test:e2e
 npm run dist:mac:unsigned
 npm run dist:mac:x64
+hdiutil verify release/ReMark-0.2.0-alpha.0-unsigned-arm64.dmg
+hdiutil verify release/ReMark-0.2.0-alpha.0-unsigned-x64.dmg
 npm run smoke:packaged
-npm run checksums
 ```
 
-Also run `hdiutil verify` on both DMGs and verify the resulting checksums from the `release/` directory. Test native tab drag-out/merge behavior manually and test the Intel package on Intel hardware when available.
+Run these checks on a real Windows x64 machine or `windows-latest` runner:
 
-## Signing and notarization
+```bash
+npm ci
+npm run typecheck
+npm run lint
+npm test
+npm run test:e2e
+npm run dist:win:x64
+npm run smoke:windows
+```
+
+`smoke-windows.mjs` installs into a temporary directory, opens and saves a real Markdown file, checks the single per-user registration, exits, starts the portable executable, checks that it did not register `.md`, and uninstalls the installed copy. macOS packaging success is not evidence that Windows behavior passed. Do not claim Intel Mac hardware testing without an Intel machine; architecture and package-integrity checks are different from hardware testing.
+
+Push the release preparation commit to `main` and wait for both CI jobs to pass before tagging. The release workflow repeats the checks and builds in separate macOS and Windows jobs, then creates one GitHub Release from the combined artifacts.
+
+## Artifact policy
+
+The current prerelease produces:
+
+```text
+ReMark-0.2.0-alpha.0-unsigned-arm64.dmg
+ReMark-0.2.0-alpha.0-unsigned-x64.dmg
+ReMark-0.2.0-alpha.0-setup-x64.exe
+ReMark-portable-x64.exe
+latest.yml
+SHA256SUMS.txt
+```
+
+The NSIS installer is per-user, allows directory selection, creates desktop/start-menu shortcuts, and registers `.md`, `.markdown`, `.mdown`, and `.mkd`. Its fixed `appId` preserves one installed application during upgrades. The portable filename deliberately has no version number, so updates can replace the same path and filename without leaving two applications. It does not register file associations; normal per-user settings and recovery files are still written.
+
+Run `npm run checksums` after all platform artifacts have been collected into `release/`. It includes only current-version DMGs, the setup exe, and the fixed-name portable exe. It excludes historical packages, update metadata, and blockmaps. `latest.yml` and the setup blockmap are generated by electron-builder for official NSIS updates. `app-update.yml` is packaged into the application by electron-builder; do not replace it with `setFeedURL`.
+
+## Signing and update channels
 
 Credentials belong in the local keychain or CI Secrets, never in repository files or logs.
 
 | Secret | Purpose |
 | --- | --- |
-| `CSC_LINK` | Signing certificate used by electron-builder |
-| `CSC_KEY_PASSWORD` | Password for the signing certificate |
+| `CSC_LINK` | macOS signing certificate |
+| `CSC_KEY_PASSWORD` | Password for the macOS certificate |
 | `APPLE_API_KEY` | Apple API private key used for notarization |
 | `APPLE_API_KEY_ID` | Apple API key identifier |
 | `APPLE_API_ISSUER` | Apple API issuer identifier |
+| `WINDOWS_CSC_LINK` | Windows Authenticode certificate; do not substitute a Developer ID certificate |
+| `WINDOWS_CSC_KEY_PASSWORD` | Password for the Windows certificate |
 
-Stable workflows set `REMARK_NOTARIZE=1`. `scripts/notarize.mjs` skips notarization only when the value is not `1`; this is intended for development and prerelease builds.
+Prerelease builds are unsigned and set `REMARK_WINDOWS_SIGNED=0`. The Windows unsigned script also disables signature verification in the generated update metadata and prevents certificate auto-discovery. Such builds show manual downloads only.
+
+A signed stable Windows build requires `REMARK_WINDOWS_SIGNED=1` and the Windows signing secrets. The compiler embeds that build decision, and electron-builder supplies the certificate publisher in `app-update.yml`. Only this NSIS form enables `electron-updater`; it uses `checkForUpdates()`, `downloadUpdate()`, and `quitAndInstall()` with automatic download disabled. Downloaded installation waits for all dirty documents to be saved or for the user to cancel.
+
+Portable builds and macOS use verified manual replacement. Do not add command-script launchers, PowerShell execution-policy bypasses, or a second app copy. The portable flow is `certutil -hashfile ReMark-portable-x64.exe SHA256`, close ReMark, then replace the same filename. macOS stable releases additionally require Developer ID signing and notarization.
 
 ## GitHub Releases
 
-`.github/workflows/release.yml` can be started manually or by a version tag. It runs checks, builds both architectures, verifies the packaged arm64 app, generates SHA-256 files, and uploads the artifacts.
+`.github/workflows/release.yml` can be started manually or by a version tag. Hyphenated tags are prereleases. Stable releases fail if the required signing or notarization credentials are absent.
 
-A tag-triggered stable release requires signing and notarization secrets. An explicitly selected prerelease does not require them.
+After `main` is green:
+
+```bash
+git tag -a v0.2.0-alpha.0 -m 'ReMark 0.2.0-alpha.0'
+git push origin main
+git push origin v0.2.0-alpha.0
+```
+
+The final job collects both platforms' artifacts, generates `SHA256SUMS.txt`, and creates one Release. It includes the DMGs, setup/portable executables, `latest.yml`, blockmaps, and checksum file. Verify the actual public download URLs and SHA-256 values before changing the README download table to this version.
 
 ## Gitee synchronization and Releases
 
-Create an empty target repository before the first synchronization. Confirm its URL and visibility before any remote operation.
+Gitee receives source and `main`/tag synchronization without force-pushing. Large binary Releases remain paused; a repository, tag, or Releases page does not provide a valid attachment download until an attachment has actually been uploaded.
 
 ```bash
-export GITEE_REMOTE='<confirmed-gitee-remote>'
+export GITEE_REMOTE='https://gitee.com/renqilei/remark.git'
 node scripts/sync-gitee.mjs
 node scripts/sync-gitee.mjs --apply
 ```
 
 The script requires a clean working tree, refuses to replace a different existing remote, and pushes `HEAD:main` and tags without force. It does not create a repository automatically.
 
-For a Gitee Release:
+Only after attachment-size and permission requirements are confirmed should a Gitee binary Release be enabled. For the zsh token prompt, enter the following command literally, press Return, then type the private token on the next input line. The token is not placed after `?` and is not echoed or saved in shell history:
 
-```bash
-export GITEE_OWNER='<owner>'
-export GITEE_REPO='<repository>'
-export GITEE_TOKEN='<private-token>'
-export TAG='v0.1.0-alpha.0'
-export PRERELEASE='true'
+```zsh
+read -s "GITEE_TOKEN?Gitee Token: "
+echo
+export GITEE_TOKEN
+export GITEE_OWNER=renqilei
+export GITEE_REPO=remark
+export GITEE_PUBLISH=true
+export TAG=v0.2.0-alpha.0
+export PRERELEASE=true
 node scripts/publish-gitee-release.mjs
 node scripts/publish-gitee-release.mjs --apply
 ```
 
-The Gitee scripts are dry-run by default. `--apply` performs remote operations and requires the corresponding environment variables. Tokens are never printed by these scripts.
-
-## Download links and Gitee releases
-
-Never present `<version>` or a filename pattern as a clickable download URL. Public README tables must link to actual release assets, and both language versions must be updated after a release.
-
-Current GitHub asset links use this form:
-
-```text
-https://github.com/RenQilei/ReMark/releases/download/v0.1.0-alpha.4/ReMark-0.1.0-alpha.4-unsigned-arm64.dmg
-https://github.com/RenQilei/ReMark/releases/download/v0.1.0-alpha.4/ReMark-0.1.0-alpha.4-unsigned-x64.dmg
-https://github.com/RenQilei/ReMark/releases/download/v0.1.0-alpha.4/SHA256SUMS.txt
-```
-
-A Gitee repository and tag can exist without any Gitee Release. There is no valid direct file download until a Release and its attachments have been created. Gitee binary Releases are currently paused because each DMG exceeds the ordinary repository attachment limit. The following URLs are examples for a future completed upload, not currently available downloads:
-
-```text
-https://gitee.com/renqilei/remark/releases/download/v0.1.0-alpha.4/ReMark-0.1.0-alpha.4-unsigned-arm64.dmg
-https://gitee.com/renqilei/remark/releases/download/v0.1.0-alpha.4/ReMark-0.1.0-alpha.4-unsigned-x64.dmg
-https://gitee.com/renqilei/remark/releases/download/v0.1.0-alpha.4/SHA256SUMS.txt
-```
-
-To create the current Gitee Release locally:
-
-1. Create a private access token in Gitee with the required repository and Release write permissions.
-2. Export non-secret values:
-
-   ```bash
-   export GITEE_OWNER=renqilei
-   export GITEE_REPO=remark
-   export GITEE_REMOTE=https://gitee.com/renqilei/remark.git
-   export GITEE_PUBLISH=true
-   export TAG=v0.1.0-alpha.4
-   export PRERELEASE=true
-   ```
-
-3. Enter the token without placing it in shell history:
-
-   ```bash
-   read -s -p "Gitee Token: " GITEE_TOKEN
-   echo
-   export GITEE_TOKEN
-   ```
-
-4. Run the dry-run and verify that it lists both DMGs and `SHA256SUMS.txt`:
-
-   ```bash
-   node scripts/publish-gitee-release.mjs
-   ```
-
-5. Create the Release and upload assets:
-
-   ```bash
-   node scripts/publish-gitee-release.mjs --apply
-   ```
-
-6. Confirm the release appears in `https://gitee.com/api/v5/repos/renqilei/remark/releases`, test both direct DMG links, then update `README.md` and `Readme.zh-CN.md` with the actual Gitee asset links. Do not publish the README update before the assets exist.
-
-For GitHub Actions, store `GITEE_TOKEN` as a secret and `GITEE_OWNER`, `GITEE_REPO`, `GITEE_REMOTE`, and `GITEE_PUBLISH` as repository variables. The optional Gitee step in `release.yml` is skipped unless `GITEE_PUBLISH` is exactly `true`.
+The script is a dry run without `--apply`. `--apply` creates the Release and uploads current DMG/exe assets and `SHA256SUMS.txt`; it can fail if Gitee rejects the file size. Do not describe failed or partial uploads as downloadable. For GitHub Actions, `GITEE_TOKEN` is a secret and `GITEE_OWNER`, `GITEE_REPO`, `GITEE_REMOTE`, and `GITEE_PUBLISH` are repository variables. The optional Gitee step runs only when `GITEE_PUBLISH=true`.
 
 ## Documentation checklist
 
-When release behavior changes, update both `README.md` and `Readme.zh-CN.md`, including installer names, signing status, checksum instructions, and limitations. Keep maintainer-only details in this file and regenerate screenshots only when the actual UI changes.
+Never present `<version>` or a filename pattern as a clickable download URL. After artifacts exist, update both language READMEs with actual HTTPS asset URLs, signing status, per-file checksum instructions, and update limitations. Then create a separate documentation-link commit. Do not publish nonexistent Gitee attachment links.
+
+Keep maintainer-only details in this guide. Update screenshots only when the actual UI changes. Remove test results, reports, temporary downloads, and build diagnostics before finishing.

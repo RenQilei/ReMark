@@ -2,9 +2,20 @@ import { readdir, readFile } from 'node:fs/promises'
 import path from 'node:path'
 
 const apply = process.argv.includes('--apply')
-const tag = process.env.TAG ?? `v${process.env.npm_package_version ?? '0.1.0-alpha.4'}`
+const tag = process.env.TAG ?? `v${process.env.npm_package_version ?? '0.2.0-alpha.0'}`
 const releaseDirectory = path.resolve('release')
-const assets = (await readdir(releaseDirectory)).filter((file) => file.endsWith('.dmg') || file === 'SHA256SUMS.txt').sort()
+const version = tag.replace(/^v/, '')
+const currentAssets = new Set([
+  `ReMark-${version}-arm64.dmg`,
+  `ReMark-${version}-x64.dmg`,
+  `ReMark-${version}-unsigned-arm64.dmg`,
+  `ReMark-${version}-unsigned-x64.dmg`,
+  `ReMark-${version}-setup-x64.exe`,
+  'ReMark-portable-x64.exe',
+  'SHA256SUMS.txt',
+])
+const assets = (await readdir(releaseDirectory)).filter((file) => currentAssets.has(file)).sort()
+if (assets.length === 0) throw new Error(`No ReMark ${version} release assets found.`)
 if (!apply) {
   console.log(`Dry run: would create Gitee release ${tag} and upload ${assets.join(', ')}.`)
 } else {
@@ -20,7 +31,7 @@ if (!apply) {
       access_token: token,
       tag_name: tag,
       name: `ReMark ${tag}`,
-      body: process.env.PRERELEASE === 'true' ? 'Unsigned prerelease. Verify SHA-256 before installation.' : 'Signed and notarized release.',
+      body: process.env.PRERELEASE === 'true' ? 'Unsigned prerelease. Windows portable updates require verified manual replacement. Verify SHA-256 before installation.' : 'Signed macOS and Windows NSIS release. Portable updates require verified manual replacement.',
       target_commitish: 'main',
       prerelease: process.env.PRERELEASE === 'true',
     }),

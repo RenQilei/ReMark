@@ -37,4 +37,4 @@ Explain why a new dependency is needed and verify that its license is compatible
 
 ## Reporting issues
 
-Include the app version, macOS version, chip architecture, steps to reproduce, expected behavior, and actual behavior. Use a small sample document that contains no private information.
+Include the app version, operating system version, CPU architecture (for example macOS/arm64 or Windows/x64), steps to reproduce, expected behavior, and actual behavior. Use a small sample document that contains no private information.

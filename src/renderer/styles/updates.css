@@ -1,0 +1,11 @@
+.update-panel { width: min(540px, calc(100% - 32px)); max-height: calc(100% - 48px); display: flex; flex-direction: column; padding: 22px; border: 1px solid var(--line); border-radius: 13px; color: var(--ink); background: var(--paper); box-shadow: 0 24px 70px var(--shadow); }
+.update-content { min-height: 110px; overflow-y: auto; color: var(--muted); font-size: 12px; line-height: 1.7; }
+.update-version { display: flex; flex-direction: column; gap: 4px; color: var(--ink); }
+.update-version strong { font-size: 17px; }
+.update-version span { color: var(--muted); }
+.release-notes { max-height: 200px; margin: 16px 0; padding: 12px; overflow: auto; border: 1px solid var(--line); border-radius: 7px; color: var(--text); background: var(--code-bg); font: 12px/1.7 inherit; white-space: pre-wrap; }
+.update-explanation { margin: 14px 0; }
+.update-message { color: var(--ink); }
+.update-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; margin-top: 20px; }
+.download-progress { display: flex; flex-direction: column; gap: 8px; }
+.download-progress progress { width: 100%; }

@@ -1,0 +1,90 @@
+import { _electron as electron, expect } from '@playwright/test'
+import assert from 'node:assert/strict'
+import { spawnSync } from 'node:child_process'
+import { existsSync } from 'node:fs'
+import { mkdtemp, readFile, readdir, rm, writeFile } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
+import path from 'node:path'
+
+if (process.platform !== 'win32') throw new Error('Windows package smoke tests must run on a real Windows runner.')
+const { version } = JSON.parse(await readFile(path.resolve('package.json'), 'utf8'))
+const installer = path.resolve(`release/ReMark-${version}-setup-x64.exe`)
+const portable = path.resolve('release/ReMark-portable-x64.exe')
+const directory = await mkdtemp(path.join(tmpdir(), 'remark-windows-smoke-'))
+const installDirectory = path.join(directory, 'installed')
+const installedExecutable = path.join(installDirectory, 'ReMark.exe')
+const markdown = path.join(directory, 'smoke.md')
+const applications = new Set()
+
+function run(command, args) {
+  const result = spawnSync(command, args, { encoding: 'utf8', timeout: 120_000 })
+  assert.equal(result.status, 0, `${command} failed: ${result.stderr}${result.stdout}`)
+  return result.stdout
+}
+
+function registrations() {
+  const output = run('powershell', ['-NoProfile', '-NonInteractive', '-Command', "Get-ChildItem 'HKCU:\\Software\\Microsoft\\Windows\\CurrentVersion\\Uninstall' | Get-ItemProperty | Where-Object DisplayName -eq 'ReMark' | Select-Object DisplayName,DisplayVersion,InstallLocation | ConvertTo-Json -Compress"])
+  if (!output.trim()) return []
+  const value = JSON.parse(output)
+  return Array.isArray(value) ? value : [value]
+}
+
+async function launch(executablePath, userData) {
+  const app = await electron.launch({ executablePath, args: [markdown], env: { ...process.env, REMARK_TEST_MODE: '1', REMARK_USER_DATA_DIR: userData } })
+  applications.add(app)
+  const shell = app.windows().find((page) => page.url().endsWith('tabs.html')) ?? await app.waitForEvent('window', { predicate: (page) => page.url().endsWith('tabs.html') })
+  await expect(shell.getByRole('toolbar', { name: '文档格式' })).toBeVisible()
+  const activeId = await shell.evaluate(() => globalThis.window.remark.getShellState().then((state) => state.activeId))
+  const document = app.windows().find((page) => page.url().endsWith('index.html')) ?? await app.waitForEvent('window', { predicate: (page) => page.url().endsWith('index.html') })
+  assert.ok(document)
+  assert.equal(await document.evaluate(() => globalThis.window.remark.getBootstrap().then((info) => info.windowId)), activeId)
+  await expect(document.locator('.milkdown-host')).toHaveAttribute('data-ready', 'true')
+  return { app, shell, document }
+}
+
+try {
+  await writeFile(markdown, '# Before Windows smoke\n')
+  assert.ok(existsSync(installer))
+  assert.ok(existsSync(portable))
+  assert.ok(existsSync(path.resolve('release/latest.yml')))
+  run(installer, ['/S', `/D=${installDirectory}`])
+  assert.ok(existsSync(installedExecutable))
+  assert.equal(registrations().length, 1)
+  assert.equal(registrations()[0].DisplayVersion, version)
+  assert.equal(path.resolve(registrations()[0].InstallLocation), path.resolve(installDirectory))
+  const updateConfig = await readFile(path.join(installDirectory, 'resources', 'app-update.yml'), 'utf8')
+  assert.match(updateConfig, /provider: github/)
+  if (process.env.REMARK_WINDOWS_SIGNED === '1') {
+    assert.match(updateConfig, /publisherName:/)
+    const signature = run('powershell', ['-NoProfile', '-NonInteractive', '-Command', `(Get-AuthenticodeSignature '${installedExecutable.replaceAll("'", "''")}').Status`])
+    assert.equal(signature.trim(), 'Valid')
+  }
+  const { app, shell, document } = await launch(installedExecutable, path.join(directory, 'installed-user-data'))
+  await shell.getByRole('button', { name: '源码', exact: true }).click()
+  await document.getByRole('textbox', { name: 'Markdown 源码' }).fill('# Windows smoke\n')
+  await app.evaluate(({ Menu }) => {
+    Menu.getApplicationMenu()?.items.find((item) => item.label === '文件')?.submenu?.items.find((item) => item.label === '保存')?.click()
+  })
+  await expect.poll(() => readFile(markdown, 'utf8')).toBe('# Windows smoke\n')
+  await app.close()
+  applications.delete(app)
+  const association = spawnSync('reg', ['query', 'HKCU\\Software\\Classes\\.md'], { encoding: 'utf8' })
+  const portableLaunch = await launch(portable, path.join(directory, 'portable-user-data'))
+  await expect(portableLaunch.document.getByRole('heading', { name: 'Windows smoke' })).toBeVisible()
+  await portableLaunch.app.close()
+  applications.delete(portableLaunch.app)
+  const portableAssociation = spawnSync('reg', ['query', 'HKCU\\Software\\Classes\\.md'], { encoding: 'utf8' })
+  assert.equal(portableAssociation.stdout, association.stdout)
+  const uninstaller = (await readdir(installDirectory)).find((file) => /^Uninstall .*\.exe$/i.test(file))
+  assert.ok(uninstaller)
+  run(path.join(installDirectory, uninstaller), ['/S'])
+  await expect.poll(() => existsSync(installedExecutable), { timeout: 30_000 }).toBe(false)
+  assert.equal(registrations().length, 0)
+  assert.ok(existsSync(portable))
+  console.log('Windows NSIS install/open/edit/save/exit/uninstall and portable smoke tests passed.')
+} finally {
+  for (const app of applications) {
+    try { app.process().kill('SIGKILL') } catch { /* Already exited. */ }
+  }
+  await rm(directory, { recursive: true, force: true })
+}

@@ -8,21 +8,21 @@ describe('alpha release preparation', () => {
   it('uses the same alpha version in the package and lockfile', () => {
     const packageJson = JSON.parse(read('package.json'))
     const lockfile = JSON.parse(read('package-lock.json'))
-    expect(packageJson.version).toBe('0.1.0-alpha.4')
-    expect(lockfile.version).toBe('0.1.0-alpha.4')
-    expect(lockfile.packages[''].version).toBe('0.1.0-alpha.4')
-    expect(read('scripts/publish-gitee-release.mjs')).toContain("process.env.npm_package_version ?? '0.1.0-alpha.4'")
+    expect(packageJson.version).toBe('0.2.0-alpha.0')
+    expect(lockfile.version).toBe('0.2.0-alpha.0')
+    expect(lockfile.packages[''].version).toBe('0.2.0-alpha.0')
+    expect(read('scripts/publish-gitee-release.mjs')).toContain("process.env.npm_package_version ?? '0.2.0-alpha.0'")
   })
 
   it('treats hyphenated tags as prereleases', () => {
     const workflow = read('.github/workflows/release.yml')
     expect(workflow).toContain('[[ "${GITHUB_REF_NAME}" == *-* ]]')
     expect(workflow).toContain('echo "prerelease=true" >> "$GITHUB_OUTPUT"')
-    expect(workflow).toContain('v0.1.0-alpha.4')
+    expect(workflow).toContain('v0.2.0-alpha.0')
   })
 
   it('records the current changelog and requires explicit version decisions', () => {
-    expect(read('CHANGELOG.md')).toContain('## [0.1.0-alpha.4] - 2026-11-26')
+    expect(read('CHANGELOG.md')).toContain('## [0.2.0-alpha.0] - 2026-12-02')
     const guide = read('docs/RELEASING.md')
     expect(guide).toContain('Never assume that a fix, update, or upgrade keeps the current version number.')
     expect(guide).toContain('ask the maintainer')
@@ -56,4 +56,11 @@ describe('alpha release preparation', () => {
     expect(result.status).toBe(0)
     expect(result.stdout).toContain('Dry run: no remotes will be added or changed.')
   })
+})
+
+it('compiles signed Windows auto-update eligibility before packaging', () => {
+  const workflow = read('.github/workflows/release.yml')
+  expect(workflow).toContain('secrets.WINDOWS_CSC_LINK')
+  expect(workflow).toContain('npm run build\n          node scripts/build-windows.mjs')
+  expect(read('src/main/update-service.ts')).not.toContain('setFeedURL(')
 })

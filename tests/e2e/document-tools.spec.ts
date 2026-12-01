@@ -2,6 +2,7 @@ import { mkdtemp, mkdir, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
 import { _electron as electron, expect, test } from '@playwright/test'
+import { appWindow, stopApp } from './helpers'
 
 test('loads local images, finds and replaces text, and navigates the outline', async () => {
   const directory = await mkdtemp(path.join(tmpdir(), 'remark-e2e-tools-'))
@@ -15,7 +16,7 @@ test('loads local images, finds and replaces text, and navigates the outline', a
   })
 
   try {
-    const window = await app.firstWindow()
+    const window = await appWindow(app)
     await expect(window.locator('.milkdown-host')).toHaveAttribute('data-ready', 'true')
     const image = window.locator('.milkdown-image-block img')
     await expect(image).toBeVisible()
@@ -40,7 +41,7 @@ test('loads local images, finds and replaces text, and navigates the outline', a
     await expect(source).not.toContainText('remark-asset:')
     await expect(source).toContainText('replacement and replacement')
   } finally {
-    app.process().kill('SIGKILL')
+    await stopApp(app)
     await rm(directory, { recursive: true, force: true })
   }
 })

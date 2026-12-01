@@ -2,6 +2,7 @@ import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
 import { _electron as electron, expect, test } from '@playwright/test'
+import { appWindow, shellPage, stopApp } from './helpers'
 import type { ElectronApplication } from '@playwright/test'
 import type { ChildProcess } from 'node:child_process'
 
@@ -17,7 +18,8 @@ async function launch(markdown: string) {
 }
 
 async function nativeDirty(app: ElectronApplication): Promise<boolean> {
-  return app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].isDocumentEdited())
+  if (process.platform === 'darwin') return app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].isDocumentEdited())
+  return (await shellPage(app)).evaluate(() => window.remark.getShellState().then((state) => state.tabs.find((tab) => tab.id === state.activeId)?.dirty ?? false))
 }
 
 async function closeLastWindow(app: ElectronApplication): Promise<ChildProcess> {
@@ -28,7 +30,7 @@ async function closeLastWindow(app: ElectronApplication): Promise<ChildProcess> 
 
 async function cleanup(app: ElectronApplication, directory: string): Promise<void> {
   try {
-    app.process().kill('SIGKILL')
+    await stopApp(app)
   } catch {
     // The application has already exited.
   }
@@ -39,7 +41,7 @@ test('opens normalized Markdown clean and exits when the last clean document clo
   const original = '# Original  \n\n\nA paragraph with **bold** text.\n\n'
   const { app, directory, filePath } = await launch(original)
   try {
-    const window = await app.firstWindow()
+    const window = await appWindow(app)
     await expect(window.locator('.milkdown-host')).toHaveAttribute('data-ready', 'true')
     await window.getByRole('heading', { name: 'Original' }).click()
     await window.locator('.ProseMirror p').first().click()
@@ -58,7 +60,7 @@ test('opens normalized Markdown clean and exits when the last clean document clo
 test('returns to the clean native state after undoing a visual edit', async () => {
   const { app, directory } = await launch('# Original  \n\n\nA paragraph with **bold** text.\n\n')
   try {
-    const window = await app.firstWindow()
+    const window = await appWindow(app)
     await expect(window.locator('.milkdown-host')).toHaveAttribute('data-ready', 'true')
     await expect(window.getByLabel('未保存')).toHaveCount(0)
     await window.getByRole('heading', { name: 'Original' }).click()
@@ -81,7 +83,7 @@ test('returns to the clean native state after undoing a visual edit', async () =
 test('returns to the clean native state after undoing a source edit', async () => {
   const { app, directory } = await launch('# Original\n')
   try {
-    const window = await app.firstWindow()
+    const window = await appWindow(app)
     await window.getByRole('button', { name: '源码', exact: true }).click()
     const source = window.getByRole('textbox', { name: 'Markdown 源码' })
     await source.fill('# Source edit\n')
@@ -100,7 +102,7 @@ test('returns to the clean native state after undoing a source edit', async () =
 test('keeps the unsaved confirmation before quitting the last dirty document', async () => {
   const { app, directory } = await launch('# Original\n')
   try {
-    const window = await app.firstWindow()
+    const window = await appWindow(app)
     await window.getByRole('button', { name: '源码', exact: true }).click()
     await window.getByRole('textbox', { name: 'Markdown 源码' }).fill('# Unsaved\n')
     const child = await closeLastWindow(app)

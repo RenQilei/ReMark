@@ -2,6 +2,7 @@ import { mkdtemp, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
 import { _electron as electron, expect, test } from '@playwright/test'
+import { appWindow, stopApp } from './helpers'
 import type { Page } from '@playwright/test'
 
 const targetY = 140
@@ -76,7 +77,7 @@ async function scrollSectionIntoReadingPosition(window: Page): Promise<void> {
 test('restores the first visible block at the same viewport coordinate in both editor modes', async () => {
   const { app, directory } = await launchLongDocument()
   try {
-    const window = await app.firstWindow()
+    const window = await appWindow(app)
     await scrollSectionIntoReadingPosition(window)
     const visualBlock = await captureVisualBlock(window)
 
@@ -90,7 +91,7 @@ test('restores the first visible block at the same viewport coordinate in both e
     await expect(window.locator('.milkdown-host')).toHaveAttribute('data-ready', 'true')
     await expectVisualBlock(window, visualBlock)
   } finally {
-    app.process().kill('SIGKILL')
+    await stopApp(app)
     await rm(directory, { recursive: true, force: true })
   }
 })
@@ -98,7 +99,7 @@ test('restores the first visible block at the same viewport coordinate in both e
 test('restores the nearest surviving block when the original block was deleted', async () => {
   const { app, directory } = await launchLongDocument()
   try {
-    const window = await app.firstWindow()
+    const window = await appWindow(app)
     await scrollSectionIntoReadingPosition(window)
     const visualBlock = await captureVisualBlock(window)
     await window.getByRole('button', { name: '源码', exact: true }).click()
@@ -116,7 +117,7 @@ test('restores the nearest surviving block when the original block was deleted',
     expect(restored.text).not.toBe('Long document')
     expect(await window.locator('.milkdown-host').evaluate((element) => element.scrollTop)).toBeGreaterThan(0)
   } finally {
-    app.process().kill('SIGKILL')
+    await stopApp(app)
     await rm(directory, { recursive: true, force: true })
   }
 })

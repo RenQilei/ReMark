@@ -1,17 +1,20 @@
-import { app, BrowserWindow, dialog, ipcMain, nativeTheme, net, protocol } from 'electron'
-import type { IpcMainInvokeEvent } from 'electron'
+import { app, dialog, ipcMain, nativeTheme, net, protocol } from 'electron'
 import path from 'node:path'
+import { readFileSync } from 'node:fs'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 import { installApplicationMenu } from './app-menu'
-import { installWindowZoom, setWindowZoom, stepWindowZoom } from './window-zoom'
+import { setWindowZoom, stepWindowZoom } from './window-zoom'
 import { resolveUserDataPath } from './user-data'
 import type { ZoomDirection } from '../shared/zoom'
 import { SettingsService } from './settings-service'
 import { DocumentService } from './document-service'
 import { FileService } from './file-service'
 import { RecoveryService } from './recovery-service'
+import { TabManager } from './tab-manager'
+import { UpdateService } from './update-service'
 import type { OpenedFile } from '../shared/files'
 import type { EditorMode } from '../shared/documents'
+import type { DocumentCommand, DocumentPresentation } from '../shared/tabs'
 
 app.setName('ReMark')
 protocol.registerSchemesAsPrivileged([{ scheme: 'remark-asset', privileges: { standard: true, secure: true, supportFetchAPI: true, stream: true } }])
@@ -21,187 +24,119 @@ const currentDir = path.dirname(fileURLToPath(import.meta.url))
 const settings = new SettingsService(path.join(app.getPath('userData'), 'settings.json'))
 const recovery = new RecoveryService(path.join(app.getPath('userData'), 'recovery'))
 const documents = new DocumentService(new FileService(), recovery)
-const windows = new Set<BrowserWindow>()
-const documentPaths = new Map<string, BrowserWindow>()
+const tabs = new TabManager(documents, settings, currentDir)
+const updates = new UpdateService({
+  environment: {
+    platform: process.env.REMARK_TEST_MODE && process.env.REMARK_TEST_PLATFORM ? process.env.REMARK_TEST_PLATFORM : process.platform,
+    packaged: app.isPackaged || Boolean(process.env.REMARK_TEST_MODE && process.env.REMARK_TEST_PACKAGED),
+    portable: Boolean(process.env.PORTABLE_EXECUTABLE_FILE || (process.env.REMARK_TEST_MODE && process.env.REMARK_TEST_PORTABLE)),
+    signed: __REMARK_WINDOWS_SIGNED__,
+    version: JSON.parse(readFileSync(path.join(currentDir, '../../package.json'), 'utf8')).version as string,
+    arch: process.env.REMARK_TEST_MODE && process.env.REMARK_TEST_ARCH ? process.env.REMARK_TEST_ARCH : process.arch,
+  },
+  host: tabs,
+})
 const hasSingleInstanceLock = app.requestSingleInstanceLock()
 if (!hasSingleInstanceLock) app.quit()
-let pendingFile: string | null = process.argv.slice(1).find((argument) => /\.(md|markdown|mdown|mkd)$/i.test(argument)) ?? null
+let pendingFiles = process.argv.slice(1).filter((argument) => /\.(md|markdown|mdown|mkd)$/i.test(argument))
 
-function senderWindowId(event: IpcMainInvokeEvent): number {
-  const window = BrowserWindow.fromWebContents(event.sender)
-  if (!window) throw new Error('IPC sender is not a document window')
-  return window.id
-}
-
-export function createDocumentWindow(filePath: string | null = null, isNew = false, recoveryId?: string): BrowserWindow {
-  const documentKey = filePath ? path.resolve(filePath) : null
-  const existing = documentKey ? documentPaths.get(documentKey) : null
-  if (existing && !existing.isDestroyed()) {
-    if (existing.isMinimized()) existing.restore()
-    existing.show()
-    existing.focus()
-    return existing
-  }
-
-  const window = new BrowserWindow({
-    width: 1120,
-    height: 780,
-    minWidth: 720,
-    minHeight: 520,
-    show: false,
-    title: filePath ? path.basename(filePath) : '未命名.md',
-    backgroundColor: nativeTheme.shouldUseDarkColors ? '#1f2023' : '#f5f5f2',
-    titleBarStyle: 'default',
-    trafficLightPosition: { x: 15, y: 18 },
-    tabbingIdentifier: 'remark-documents',
-    webPreferences: {
-      preload: path.join(currentDir, '../preload/index.cjs'),
-      contextIsolation: true,
-      nodeIntegration: false,
-      sandbox: true,
-    },
-  })
-
-  installWindowZoom(window)
-  documents.register(window, filePath, { demo: process.env.REMARK_DEMO === '1', isNew, recoveryId })
-  windows.add(window)
-  if (documentKey) {
-    documentPaths.set(documentKey, window)
-    app.addRecentDocument(documentKey)
-  }
-  window.once('ready-to-show', () => window.show())
-  window.on('close', (event) => {
-    if (documents.isDirty(window.id) && !documents.shouldForceClose(window.id)) {
-      event.preventDefault()
-      window.webContents.send('document:close-request')
-    }
-  })
-  window.on('closed', () => {
-    documents.unregister(window.id)
-    windows.delete(window)
-    if (documentKey && documentPaths.get(documentKey) === window) documentPaths.delete(documentKey)
-  })
-
-  if (process.env.ELECTRON_RENDERER_URL) void window.loadURL(process.env.ELECTRON_RENDERER_URL)
-  else void window.loadFile(path.join(currentDir, '../renderer/index.html'))
-  return window
-}
-
-function addWindowForCurrentPreference(window: BrowserWindow): void {
-  const focused = BrowserWindow.getFocusedWindow() ?? Array.from(windows).find((candidate) => candidate !== window)
-  if (focused && focused !== window && process.platform === 'darwin' && settings.get().openWindowBehavior === 'tab') {
-    focused.addTabbedWindow(window)
-  }
-}
-
-async function showOpenDialog(): Promise<void> {
-  const focused = BrowserWindow.getFocusedWindow()
-  const parent = focused ?? windows.values().next().value
-  if (!parent) return
-  const result = await dialog.showOpenDialog(parent, {
-    title: '打开 Markdown 文件',
-    properties: ['openFile', 'multiSelections'],
-    filters: [{ name: 'Markdown', extensions: ['md', 'markdown', 'mdown', 'mkd'] }],
-  })
-  if (result.canceled) return
-  for (const filePath of result.filePaths) addWindowForCurrentPreference(createDocumentWindow(filePath))
+function senderId(event: Electron.IpcMainInvokeEvent): number {
+  return event.sender.id
 }
 
 app.on('second-instance', (_event, argv) => {
   const files = argv.slice(1).filter((argument) => /\.(md|markdown|mdown|mkd)$/i.test(argument))
-  if (files.length === 0) {
-    const window = windows.values().next().value
-    if (window) { window.show(); window.focus() }
-    return
-  }
-  for (const filePath of files) addWindowForCurrentPreference(createDocumentWindow(filePath))
+  if (files.length === 0) tabs.showFocused()
+  else for (const filePath of files) tabs.open(filePath)
 })
 
 app.on('open-file', (event, filePath) => {
   event.preventDefault()
-  if (app.isReady()) addWindowForCurrentPreference(createDocumentWindow(filePath))
-  else pendingFile = filePath
+  if (app.isReady()) tabs.open(filePath)
+  else pendingFiles.push(filePath)
 })
-app.on('new-window-for-tab', () => addWindowForCurrentPreference(createDocumentWindow(null, true)))
-app.on('window-all-closed', () => {
-  app.quit()
-})
+app.on('new-window-for-tab', () => tabs.open(null, { isNew: true }))
+app.on('window-all-closed', () => app.quit())
 app.on('activate', () => {
-  if (BrowserWindow.getAllWindows().length === 0) createDocumentWindow()
+  if (tabs.windowCount === 0) tabs.open()
 })
 
 if (hasSingleInstanceLock) void app.whenReady().then(async () => {
   const currentSettings = await settings.load()
   nativeTheme.themeSource = currentSettings.appearance
-  installApplicationMenu()
+  installApplicationMenu(tabs, updates)
   protocol.handle('remark-asset', (request) => {
     try {
       const url = new URL(request.url)
-      const windowId = /^doc-(\d+)$/.exec(url.hostname)?.[1]
-      if (!windowId) return new Response('Invalid document', { status: 400 })
-      const filePath = documents.resolveAsset(Number(windowId), decodeURIComponent(url.pathname.slice(1)))
+      const documentId = /^doc-(\d+)$/.exec(url.hostname)?.[1]
+      if (!documentId) return new Response('Invalid document', { status: 400 })
+      const filePath = documents.resolveAsset(Number(documentId), decodeURIComponent(url.pathname.slice(1)))
       return net.fetch(pathToFileURL(filePath).toString())
     } catch {
       return new Response('Asset not authorized', { status: 403 })
     }
   })
 
-  ipcMain.handle('bootstrap:get', (event) => documents.bootstrap(senderWindowId(event)))
+  ipcMain.handle('bootstrap:get', (event) => documents.bootstrap(senderId(event)))
+  ipcMain.handle('shell:get-state', (event) => tabs.shellState(event.sender))
+  ipcMain.handle('updates:get-state', () => updates.getState())
+  ipcMain.handle('updates:check', () => updates.check())
+  ipcMain.handle('updates:download', () => updates.download())
+  ipcMain.handle('updates:install', () => updates.install())
+  ipcMain.handle('updates:open-download', (_event, kind: 'package' | 'checksum' | 'notes') => updates.openDownload(kind))
+  ipcMain.handle('updates:document-ready', (event) => updates.documentReady(event.sender.id))
+  ipcMain.handle('updates:cancel-install', () => updates.cancelInstall())
+  ipcMain.handle('tabs:activate', (event, id: number) => tabs.activateFromShell(event.sender, id))
+  ipcMain.handle('tabs:close', (event, id: number) => tabs.closeFromShell(event.sender, id))
+  ipcMain.handle('tabs:new', (event) => tabs.newFromShell(event.sender))
+  ipcMain.handle('tabs:detach', (event, id: number) => tabs.detachFromShell(event.sender, id))
+  ipcMain.handle('tabs:move', (event, id: number) => tabs.moveFromShell(event.sender, id))
+  ipcMain.handle('editor:command', (event, command: DocumentCommand) => tabs.command(event.sender, command))
+  ipcMain.on('document:presentation', (event, presentation: DocumentPresentation) => tabs.updatePresentation(event.sender, presentation))
   ipcMain.handle('settings:get', () => settings.get())
   ipcMain.handle('settings:update', async (_event, patch) => {
     const updated = await settings.update(patch)
     nativeTheme.themeSource = updated.appearance
-    for (const window of windows) window.webContents.send('settings:changed', updated)
+    tabs.settingsChanged(updated)
     return updated
   })
-  ipcMain.handle('window:zoom:get', (event) => BrowserWindow.fromWebContents(event.sender)?.webContents.getZoomFactor() ?? 1)
-  ipcMain.handle('window:zoom:set', (event, factor: number) => {
-    const window = BrowserWindow.fromWebContents(event.sender)
-    if (!window) throw new Error('IPC sender is not a document window')
-    return setWindowZoom(window, factor)
-  })
-  ipcMain.handle('window:zoom:step', (event, direction: ZoomDirection) => {
-    const window = BrowserWindow.fromWebContents(event.sender)
-    if (!window) throw new Error('IPC sender is not a document window')
-    return stepWindowZoom(window, direction)
-  })
-  ipcMain.handle('dialog:open', showOpenDialog)
-  ipcMain.handle('document:new', () => addWindowForCurrentPreference(createDocumentWindow(null, true)))
-  ipcMain.handle('document:import-images', (event) => documents.importImages(senderWindowId(event)))
-  ipcMain.handle('document:save', (event, markdown: string) => documents.save(senderWindowId(event), markdown))
+  ipcMain.handle('settings:open', (event) => tabs.openSettingsForSender(event.sender))
+  ipcMain.handle('window:zoom:get', (event) => event.sender.getZoomFactor())
+  ipcMain.handle('window:zoom:set', (event, factor: number) => setWindowZoom(event.sender, factor))
+  ipcMain.handle('window:zoom:step', (event, direction: ZoomDirection) => stepWindowZoom(event.sender, direction))
+  ipcMain.handle('dialog:open', () => tabs.showOpenDialog())
+  ipcMain.handle('document:new', () => tabs.open(null, { isNew: true }))
+  ipcMain.handle('document:import-images', (event) => documents.importImages(senderId(event)))
+  ipcMain.handle('document:save', (event, markdown: string) => documents.save(senderId(event), markdown))
   ipcMain.handle('document:save-as', async (event, markdown: string) => {
-    const window = BrowserWindow.fromWebContents(event.sender)
-    const opened = await documents.saveAs(senderWindowId(event), markdown)
-    if (window && opened) {
-      for (const [key, candidate] of documentPaths) if (candidate === window) documentPaths.delete(key)
-      documentPaths.set(path.resolve(opened.filePath), window)
-      app.addRecentDocument(opened.filePath)
-    }
+    const opened = await documents.saveAs(senderId(event), markdown)
+    if (opened) tabs.documentSavedAs(senderId(event), opened.filePath)
     return opened
   })
   ipcMain.handle('document:open-paths', (_event, paths: string[]) => {
-    for (const filePath of paths.filter((candidate) => /\.(md|markdown|mdown|mkd)$/i.test(candidate))) {
-      addWindowForCurrentPreference(createDocumentWindow(filePath))
-    }
+    for (const filePath of paths.filter((candidate) => /\.(md|markdown|mdown|mkd)$/i.test(candidate))) tabs.open(filePath)
   })
-  ipcMain.handle('document:accept-external', (event, opened: OpenedFile) => documents.acceptExternal(senderWindowId(event), opened))
-  ipcMain.handle('document:dirty', (event, dirty: boolean) => documents.setDirty(senderWindowId(event), dirty))
-  ipcMain.handle('document:recovery', (event, input: { markdown: string; savedMarkdown: string; mode: EditorMode; dirty: boolean }) => documents.writeRecovery(senderWindowId(event), input))
-  ipcMain.handle('document:close', (event, discard: boolean) => documents.close(senderWindowId(event), discard))
+  ipcMain.handle('document:accept-external', (event, opened: OpenedFile) => documents.acceptExternal(senderId(event), opened))
+  ipcMain.handle('document:dirty', (event, dirty: boolean) => documents.setDirty(senderId(event), dirty))
+  ipcMain.handle('document:recovery', (event, input: { markdown: string; savedMarkdown: string; mode: EditorMode; dirty: boolean }) => documents.writeRecovery(senderId(event), input))
+  ipcMain.handle('document:close', (event, discard: boolean) => documents.close(senderId(event), discard))
+  ipcMain.handle('document:close-cancel', (event) => tabs.cancelClose(senderId(event)))
 
-  const initialFilePath = pendingFile
-  pendingFile = null
+  const initialFiles = pendingFiles
+  pendingFiles = []
   const snapshots = await recovery.list()
-  const window = initialFilePath || snapshots.length === 0 ? createDocumentWindow(initialFilePath) : null
-  for (const snapshot of snapshots) createDocumentWindow(snapshot.filePath, false, snapshot.id)
+  if (initialFiles.length > 0 || snapshots.length === 0) {
+    if (initialFiles.length === 0) tabs.open()
+    else for (const filePath of initialFiles) tabs.open(filePath)
+  }
+  for (const snapshot of snapshots) tabs.open(snapshot.filePath, { recoveryId: snapshot.id })
 
-  if (window && app.isPackaged && !process.env.REMARK_TEST_MODE && !initialFilePath) {
-    void dialog.showOpenDialog(window, {
+  if (app.isPackaged && !process.env.REMARK_TEST_MODE && initialFiles.length === 0) {
+    const result = await dialog.showOpenDialog({
       title: '打开 Markdown 文件',
       properties: ['openFile'],
       filters: [{ name: 'Markdown', extensions: ['md', 'markdown', 'mdown', 'mkd'] }],
-    }).then((result) => {
-      if (!result.canceled && result.filePaths[0]) addWindowForCurrentPreference(createDocumentWindow(result.filePaths[0]))
     })
+    if (!result.canceled && result.filePaths[0]) tabs.open(result.filePaths[0])
   }
 })

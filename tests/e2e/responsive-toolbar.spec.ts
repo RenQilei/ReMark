@@ -2,6 +2,7 @@ import { mkdtemp, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
 import { _electron as electron, expect, test } from '@playwright/test'
+import { appWindow, stopApp } from './helpers'
 
 test('keeps dirty status and primary tools accessible at 1024px', async () => {
   const directory = await mkdtemp(path.join(tmpdir(), 'remark-e2e-responsive-'))
@@ -13,8 +14,10 @@ test('keeps dirty status and primary tools accessible at 1024px', async () => {
   })
 
   try {
-    const window = await app.firstWindow()
+    const window = await appWindow(app)
     await window.setViewportSize({ width: 1024, height: 768 })
+    if (process.platform === 'darwin') await expect(window.locator('.window-toolbar')).toHaveCSS('padding-left', '84px')
+    await expect(window.locator('.document-tabs')).toHaveCSS('height', '36px')
     await window.getByRole('button', { name: '源码', exact: true }).click()
     await window.getByRole('textbox', { name: 'Markdown 源码' }).fill('# Changed\n')
     await window.getByRole('button', { name: '预览', exact: true }).click()
@@ -34,7 +37,7 @@ test('keeps dirty status and primary tools accessible at 1024px', async () => {
     await window.getByRole('button', { name: '源码', exact: true }).click()
     await expect(window.getByRole('textbox', { name: 'Markdown 源码' })).toContainText('# Changed')
   } finally {
-    app.process().kill('SIGKILL')
+    await stopApp(app)
     await rm(directory, { recursive: true, force: true })
   }
 })
