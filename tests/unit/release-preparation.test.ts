@@ -8,21 +8,21 @@ describe('alpha release preparation', () => {
   it('uses the same alpha version in the package and lockfile', () => {
     const packageJson = JSON.parse(read('package.json'))
     const lockfile = JSON.parse(read('package-lock.json'))
-    expect(packageJson.version).toBe('0.2.0-alpha.0')
-    expect(lockfile.version).toBe('0.2.0-alpha.0')
-    expect(lockfile.packages[''].version).toBe('0.2.0-alpha.0')
-    expect(read('scripts/publish-gitee-release.mjs')).toContain("process.env.npm_package_version ?? '0.2.0-alpha.0'")
+    expect(packageJson.version).toBe('0.2.0-alpha.1')
+    expect(lockfile.version).toBe('0.2.0-alpha.1')
+    expect(lockfile.packages[''].version).toBe('0.2.0-alpha.1')
+    expect(read('scripts/publish-gitee-release.mjs')).toContain("process.env.npm_package_version ?? '0.2.0-alpha.1'")
   })
 
   it('treats hyphenated tags as prereleases', () => {
     const workflow = read('.github/workflows/release.yml')
     expect(workflow).toContain('[[ "${GITHUB_REF_NAME}" == *-* ]]')
     expect(workflow).toContain('echo "prerelease=true" >> "$GITHUB_OUTPUT"')
-    expect(workflow).toContain('v0.2.0-alpha.0')
+    expect(workflow).toContain('v0.2.0-alpha.1')
   })
 
   it('records the current changelog and requires explicit version decisions', () => {
-    expect(read('CHANGELOG.md')).toContain('## [0.2.0-alpha.0] - 2026-12-02')
+    expect(read('CHANGELOG.md')).toContain('## [0.2.0-alpha.1] - 2026-12-02')
     const guide = read('docs/RELEASING.md')
     expect(guide).toContain('Never assume that a fix, update, or upgrade keeps the current version number.')
     expect(guide).toContain('ask the maintainer')

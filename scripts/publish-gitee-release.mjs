@@ -2,7 +2,7 @@ import { readdir, readFile } from 'node:fs/promises'
 import path from 'node:path'
 
 const apply = process.argv.includes('--apply')
-const tag = process.env.TAG ?? `v${process.env.npm_package_version ?? '0.2.0-alpha.0'}`
+const tag = process.env.TAG ?? `v${process.env.npm_package_version ?? '0.2.0-alpha.1'}`
 const releaseDirectory = path.resolve('release')
 const version = tag.replace(/^v/, '')
 const currentAssets = new Set([

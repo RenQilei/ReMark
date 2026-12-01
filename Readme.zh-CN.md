@@ -36,9 +36,9 @@ ReMark 直接打开本地 Markdown 文件，不需要 Vault、工作区导入、
 
 ### Windows x64
 
-`0.2.0-alpha.0` 开始在 [GitHub Releases](https://github.com/RenQilei/ReMark/releases) 提供两种 Windows 格式，macOS 与 Windows 检查通过后才会发布：
+`0.2.0-alpha.1` 开始在 [GitHub Releases](https://github.com/RenQilei/ReMark/releases) 提供两种 Windows 格式，macOS 与 Windows 检查通过后才会发布：
 
-- `ReMark-0.2.0-alpha.0-setup-x64.exe`：当前用户 NSIS 安装版。可选择安装目录、创建快捷方式、关联 Markdown 文件，并在同一个已注册安装上升级，不需要管理员权限。
+- `ReMark-0.2.0-alpha.1-setup-x64.exe`：当前用户 NSIS 安装版。可选择安装目录、创建快捷方式、关联 Markdown 文件，并在同一个已注册安装上升级，不需要管理员权限。
 - `ReMark-portable-x64.exe`：便携版，不注册文件关联，也不创建已安装应用项。请保持文件名不变，便于以后用新版覆盖同一个文件。设置和恢复快照仍会保存在当前用户的应用数据目录。
 
 如果列表中还没有这个版本，说明发布验证尚未完成，请不要使用来源不明的替代下载。Gitee 提供源码与 tag；大体量二进制 Release 目前暂缓，[Gitee Releases 页面](https://gitee.com/renqilei/remark/releases) 的存在不代表附件已经上传。
@@ -53,7 +53,7 @@ ReMark 直接打开本地 Markdown 文件，不需要 Vault、工作区导入、
 grep 'ReMark-0.1.0-alpha.4-unsigned-arm64.dmg' SHA256SUMS.txt | shasum -a 256 -c -
 ```
 
-Intel 或更新版本请替换文件名。Windows 可执行 `certutil -hashfile ReMark-0.2.0-alpha.0-setup-x64.exe SHA256`（便携版使用便携文件名），再与 `SHA256SUMS.txt` 中对应行比较。如果已下载清单中的所有文件，也可以在 macOS 上执行 `shasum -a 256 -c SHA256SUMS.txt` 校验整套文件。
+Intel 或更新版本请替换文件名。Windows 可执行 `certutil -hashfile ReMark-0.2.0-alpha.1-setup-x64.exe SHA256`（便携版使用便携文件名），再与 `SHA256SUMS.txt` 中对应行比较。如果已下载清单中的所有文件，也可以在 macOS 上执行 `shasum -a 256 -c SHA256SUMS.txt` 校验整套文件。
 
 ## 更新
 

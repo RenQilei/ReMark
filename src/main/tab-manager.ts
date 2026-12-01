@@ -166,9 +166,14 @@ export class TabManager {
   }
 
   openSettings(window = BrowserWindow.getFocusedWindow()): void {
-    const host = window ? this.hosts.get(window.id) : undefined
-    host?.window.webContents.send('settings:open')
-    host?.window.webContents.focus()
+    const host = window ? this.hosts.get(window.id) : this.hosts.values().next().value
+    if (!host) return
+    const show = () => {
+      host.window.webContents.send('settings:open')
+      host.window.webContents.focus()
+    }
+    if (host.window.webContents.isLoading()) host.window.webContents.once('did-finish-load', show)
+    else show()
   }
 
   async showOpenDialog(window = BrowserWindow.getFocusedWindow()): Promise<void> {

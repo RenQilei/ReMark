@@ -8,10 +8,10 @@ The public branch is `main`. Public remotes are `https://github.com/RenQilei/ReM
 
 Never assume that a fix, update, or upgrade keeps the current version number. Make an explicit version decision before committing or tagging a release. If the intended next version is unclear, ask the maintainer instead of retaining the current version by default.
 
-The Windows platform, custom Tab host, and update changes are released as `0.2.0-alpha.0`, tag `v0.2.0-alpha.0`. Existing `0.1.x` tags and Releases remain unchanged.
+The Windows platform, custom Tab host, and update changes are released as `0.2.0-alpha.1`, tag `v0.2.0-alpha.1`. Existing `0.1.x` tags and Releases remain unchanged.
 
 ```bash
-npm version 0.2.0-alpha.0 --no-git-tag-version
+npm version 0.2.0-alpha.1 --no-git-tag-version
 ```
 
 `scripts/setup-remotes.mjs` validates repository URLs, refuses credential-bearing URLs and existing remote replacement, and performs no changes by default. Creating repositories, committing, tagging, and pushing are separate actions.
@@ -28,8 +28,8 @@ npm test
 npm run test:e2e
 npm run dist:mac:unsigned
 npm run dist:mac:x64
-hdiutil verify release/ReMark-0.2.0-alpha.0-unsigned-arm64.dmg
-hdiutil verify release/ReMark-0.2.0-alpha.0-unsigned-x64.dmg
+hdiutil verify release/ReMark-0.2.0-alpha.1-unsigned-arm64.dmg
+hdiutil verify release/ReMark-0.2.0-alpha.1-unsigned-x64.dmg
 npm run smoke:packaged
 ```
 
@@ -54,9 +54,9 @@ Push the release preparation commit to `main` and wait for both CI jobs to pass 
 The current prerelease produces:
 
 ```text
-ReMark-0.2.0-alpha.0-unsigned-arm64.dmg
-ReMark-0.2.0-alpha.0-unsigned-x64.dmg
-ReMark-0.2.0-alpha.0-setup-x64.exe
+ReMark-0.2.0-alpha.1-unsigned-arm64.dmg
+ReMark-0.2.0-alpha.1-unsigned-x64.dmg
+ReMark-0.2.0-alpha.1-setup-x64.exe
 ReMark-portable-x64.exe
 latest.yml
 SHA256SUMS.txt
@@ -93,9 +93,9 @@ Portable builds and macOS use verified manual replacement. Do not add command-sc
 After `main` is green:
 
 ```bash
-git tag -a v0.2.0-alpha.0 -m 'ReMark 0.2.0-alpha.0'
+git tag -a v0.2.0-alpha.1 -m 'ReMark 0.2.0-alpha.1'
 git push origin main
-git push origin v0.2.0-alpha.0
+git push origin v0.2.0-alpha.1
 ```
 
 The final job collects both platforms' artifacts, generates `SHA256SUMS.txt`, and creates one Release. It includes the DMGs, setup/portable executables, `latest.yml`, blockmaps, and checksum file. Verify the actual public download URLs and SHA-256 values before changing the README download table to this version.
@@ -121,7 +121,7 @@ export GITEE_TOKEN
 export GITEE_OWNER=renqilei
 export GITEE_REPO=remark
 export GITEE_PUBLISH=true
-export TAG=v0.2.0-alpha.0
+export TAG=v0.2.0-alpha.1
 export PRERELEASE=true
 node scripts/publish-gitee-release.mjs
 node scripts/publish-gitee-release.mjs --apply

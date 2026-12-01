@@ -2,6 +2,14 @@
 
 All notable changes to ReMark are documented here. Versions follow [Semantic Versioning](https://semver.org/).
 
+## [0.2.0-alpha.1] - 2026-12-02
+
+### Fixed
+
+- Queued global settings until the shell is ready, including menu and keyboard-triggered opens during startup.
+- Made the global-settings regression exercise the actual application menu and preserved startup command coverage.
+- Hardened Windows CI process cleanup, portable document-window verification, NSIS registration-path parsing, and the cross-platform electron-builder CLI invocation.
+
 ## [0.2.0-alpha.0] - 2026-12-02
 
 ### Added

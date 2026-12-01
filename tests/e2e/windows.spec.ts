@@ -92,7 +92,9 @@ test('opens global settings from the application menu and applies appearance to 
   const { app, directory, page } = await launchWithFiles({ 'first.md': '# First\n', 'second.md': '# Second\n' })
   try {
     const second = await documentPage(app)
-    await second.keyboard.press(`${process.platform === 'darwin' ? 'Meta' : 'Control'}+,`)
+    await app.evaluate(({ Menu }) => {
+      Menu.getApplicationMenu()?.items.find((item) => item.label === 'ReMark')?.submenu?.items.find((item) => item.label === '全局设置…')?.click()
+    })
     await expect(page.getByRole('dialog', { name: '全局设置' })).toBeVisible()
     await page.getByRole('button', { name: '深色', exact: true }).click()
     await expect(page.locator('.app-shell')).toHaveAttribute('data-appearance', 'dark')
