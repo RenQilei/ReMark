@@ -74,7 +74,7 @@ export async function stopApp(app: ElectronApplication): Promise<void> {
 }
 
 export async function rm(directory: string, options: { recursive: true; force: boolean }): Promise<void> {
-  await removeDirectory(directory, { ...options, maxRetries: process.platform === 'win32' ? 50 : 0, retryDelay: 100 })
+  await removeDirectory(directory, { ...options, maxRetries: 50, retryDelay: 100 })
 }
 
 export async function launchWithFiles(files: Record<string, string>): Promise<{ app: ElectronApplication; directory: string; page: Page }> {

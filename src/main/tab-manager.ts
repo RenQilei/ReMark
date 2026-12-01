@@ -22,6 +22,8 @@ interface DocumentHost {
   pendingClose: boolean
 }
 
+type QueuedDocumentCommand = DocumentCommand | { type: 'channel'; channel: string }
+
 interface OpenDocumentOptions {
   isNew?: boolean
   recoveryId?: string
@@ -34,6 +36,7 @@ export class TabManager {
   private readonly hosts = new Map<number, DocumentHost>()
   private readonly views = new Map<number, DocumentView>()
   private readonly paths = new Map<string, number>()
+  private readonly pendingCommands = new Map<number, QueuedDocumentCommand[]>()
 
   constructor(
     private readonly documents: DocumentService,
@@ -76,6 +79,7 @@ export class TabManager {
       filePath,
       dirty: false,
       mode: this.settings.get().defaultMode,
+      ready: false,
     })
     host.tabs = selection.tabs
     host.activeId = selection.activeId
@@ -147,15 +151,13 @@ export class TabManager {
   command(sender: WebContents, command: DocumentCommand): void {
     const host = this.hostForShell(sender)
     if (!host || host.activeId === null) return
-    const contents = this.views.get(host.activeId)?.view.webContents
-    contents?.send('editor:command', command)
-    contents?.focus()
+    this.dispatch(host.activeId, command)
   }
 
   sendToActive(channel: string, window = BrowserWindow.getFocusedWindow()): void {
     const host = window ? this.hosts.get(window.id) : undefined
     if (!host || host.activeId === null) return
-    this.views.get(host.activeId)?.view.webContents.send(channel)
+    this.dispatch(host.activeId, { type: 'channel', channel })
   }
 
   activeContents(window = BrowserWindow.getFocusedWindow()): WebContents | null {
@@ -260,12 +262,40 @@ export class TabManager {
     tab.title = presentation.title
     tab.dirty = presentation.dirty
     tab.mode = presentation.mode
+    tab.ready = true
+    this.flush(sender.id)
     this.sync(documentView.host)
   }
 
   settingsChanged(settings: ShellState['settings']): void {
     for (const host of this.hosts.values()) host.window.webContents.send('settings:changed', settings)
     for (const documentView of this.views.values()) documentView.view.webContents.send('settings:changed', settings)
+  }
+
+  private dispatch(id: number, command: QueuedDocumentCommand): void {
+    const tab = this.tab(id)
+    if (!tab) return
+    if (!tab.ready) {
+      const pending = this.pendingCommands.get(id) ?? []
+      pending.push(command)
+      this.pendingCommands.set(id, pending)
+      return
+    }
+    this.deliver(id, command)
+  }
+
+  private flush(id: number): void {
+    const pending = this.pendingCommands.get(id) ?? []
+    this.pendingCommands.delete(id)
+    for (const command of pending) this.deliver(id, command)
+  }
+
+  private deliver(id: number, command: QueuedDocumentCommand): void {
+    const contents = this.views.get(id)?.view.webContents
+    if (!contents || contents.isDestroyed()) return
+    if (command.type === 'channel') contents.send(command.channel)
+    else contents.send('editor:command', command)
+    contents.focus()
   }
 
   dirtyDocumentIds(): number[] {
@@ -365,6 +395,7 @@ export class TabManager {
     host.activeId = selection.activeId
     for (const [key, documentId] of this.paths) if (documentId === id) this.paths.delete(key)
     this.views.delete(id)
+    this.pendingCommands.delete(id)
     this.documents.unregister(id)
     if (closeContents && !view.webContents.isDestroyed()) view.webContents.close({ waitForBeforeUnload: false })
     if (!host.window.isDestroyed()) {

@@ -17,6 +17,9 @@ button:focus-visible, select:focus-visible, textarea:focus-visible, input:focus-
 .document-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .dirty-dot { width: 7px; height: 7px; flex: none; border-radius: 50%; background: var(--muted); }
 .format-tools { display: flex; align-items: center; gap: 2px; min-width: 0; }
+.toolbar-fieldset { margin: 0; padding: 0; border: 0; min-inline-size: 0; }
+.toolbar-fieldset:disabled { opacity: 0.55; }
+.mode-switch button:disabled { opacity: 0.45; }
 .paragraph-style { width: 58px; height: 28px; padding: 0 5px; border: 0; border-radius: 6px; color: var(--text); background: transparent; font-size: 12px; }
 .paragraph-style:hover { background: var(--hover); }
 .icon-button { width: 28px; height: 28px; flex: none; display: inline-flex; align-items: center; justify-content: center; padding: 0; border: 0; border-radius: 6px; background: transparent; cursor: default; }

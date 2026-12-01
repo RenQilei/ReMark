@@ -26,6 +26,9 @@ const fontFamilies: Record<DocumentFont, string> = {
 export function App() {
   const sessionRef = useRef<MarkdownDocumentSession | null>(null)
   const editorRef = useRef<EditorController>(null)
+  const commandHandlerRef = useRef<(command: DocumentCommand) => void>(() => undefined)
+  const saveDocumentRef = useRef<() => Promise<OpenedFile | null>>(async () => null)
+  const saveDocumentAsRef = useRef<() => Promise<OpenedFile | null>>(async () => null)
   const [settings, setSettings] = useState<AppSettings>(defaultSettings)
   const [bootstrap, setBootstrap] = useState<BootstrapInfo | null>(null)
   const [fileState, setFileState] = useState<OpenedFile | null>(null)
@@ -130,8 +133,12 @@ export function App() {
     }
   }, [source])
 
-  useEffect(() => window.remark.onSave(() => void saveDocument()), [saveDocument])
-  useEffect(() => window.remark.onSaveAs(() => void saveDocumentAs()), [saveDocumentAs])
+  useEffect(() => {
+    saveDocumentRef.current = saveDocument
+    saveDocumentAsRef.current = saveDocumentAs
+  })
+  useEffect(() => window.remark.onSave(() => void saveDocumentRef.current()), [])
+  useEffect(() => window.remark.onSaveAs(() => void saveDocumentAsRef.current()), [])
   useEffect(() => window.remark.onExternalChange((opened) => {
     if (dirty) setExternalChange(opened)
     else {
@@ -287,17 +294,20 @@ export function App() {
     }
     editorRef.current?.perform(action)
   }, [])
-  useEffect(() => window.remark.onDocumentCommand((command: DocumentCommand) => {
-    if (command.type === 'action') handleToolbarAction(command.action)
-    else if (command.type === 'mode') changeMode(command.mode)
-    else if (command.type === 'find') {
-      setOutlineOpen(false)
-      setFindOpen(true)
-    } else {
-      setFindOpen(false)
-      setOutlineOpen((value) => !value)
+  useEffect(() => {
+    commandHandlerRef.current = (command: DocumentCommand) => {
+      if (command.type === 'action') handleToolbarAction(command.action)
+      else if (command.type === 'mode') changeMode(command.mode)
+      else if (command.type === 'find') {
+        setOutlineOpen(false)
+        setFindOpen(true)
+      } else {
+        setFindOpen(false)
+        setOutlineOpen((value) => !value)
+      }
     }
-  }), [changeMode, handleToolbarAction])
+  })
+  useEffect(() => window.remark.onDocumentCommand((command) => commandHandlerRef.current(command)), [])
   const resolvedAppearance = settings.appearance === 'system' ? (systemDark ? 'dark' : 'light') : settings.appearance
   const shellStyle = {
     '--document-width': `${settings.contentWidth}px`,

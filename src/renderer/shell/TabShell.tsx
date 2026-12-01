@@ -48,8 +48,9 @@ export function TabShell() {
           onAction={(action) => void window.remark.sendCommand({ type: 'action', action })}
           onFind={() => void window.remark.sendCommand({ type: 'find' })}
           onOutline={() => void window.remark.sendCommand({ type: 'outline' })}
+          disabled={!active?.ready}
         />
-        <ModeSwitch mode={active?.mode ?? state.settings.defaultMode} onChange={(mode) => void window.remark.sendCommand({ type: 'mode', mode })} />
+        <ModeSwitch mode={active?.mode ?? state.settings.defaultMode} disabled={!active?.ready} onChange={(mode) => void window.remark.sendCommand({ type: 'mode', mode })} />
       </header>
       <nav className="document-tabs" aria-label="打开的文档" onDragOver={(event) => {
         if (event.dataTransfer.types.includes('application/x-remark-tab')) event.preventDefault()

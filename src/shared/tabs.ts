@@ -8,6 +8,7 @@ export interface DocumentTab {
   filePath: string | null
   dirty: boolean
   mode: EditorMode
+  ready?: boolean
 }
 
 export interface ShellState {

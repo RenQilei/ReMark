@@ -16,6 +16,7 @@ All notable changes to ReMark are documented here. Versions follow [Semantic Ver
 - Inserted new documents immediately after the active tab, including files opened through a second application instance, instead of always placing them at the far right.
 - Kept the formatting toolbar above the document tab strip and isolated document identity, file watching, editing, saving, recovery, external changes, and zoom by document View.
 - Preserved dirty state, undo history, editor mode, and zoom when moving documents between tabs and windows without reloading their Views.
+- Queued toolbar and menu commands until each document finishes bootstrap and kept document/save listeners stable across edits, preventing startup and mid-edit command loss.
 - Added cross-platform file display names, Windows menus, and an ICO icon generated from the confirmed Re and solid-arrow vector artwork.
 
 ### Changed

@@ -22,11 +22,12 @@ interface EditorToolbarProps {
   onAction(action: EditorAction): void
   onFind(): void
   onOutline(): void
+  disabled?: boolean
 }
 
-export function EditorToolbar({ onAction, onFind, onOutline }: EditorToolbarProps) {
+export function EditorToolbar({ onAction, onFind, onOutline, disabled = false }: EditorToolbarProps) {
   return (
-    <div className="format-tools" role="toolbar" aria-label="文档格式">
+    <fieldset className="format-tools toolbar-fieldset" role="toolbar" aria-label="文档格式" disabled={disabled}>
       <select className="paragraph-style" aria-label="段落样式" defaultValue="paragraph" onChange={(event) => onAction(event.target.value as EditorAction)}>
         <option value="paragraph">正文</option>
         <option value="heading1">标题 1</option>
@@ -50,6 +51,6 @@ export function EditorToolbar({ onAction, onFind, onOutline }: EditorToolbarProp
       <div className="toolbar-spacer" />
       <button type="button" className="icon-button" aria-label="查找" title="查找" onClick={onFind}><Search size={16} /></button>
       <button type="button" className="icon-button" aria-label="大纲" title="大纲" onClick={onOutline}><ListTree size={16} /></button>
-    </div>
+    </fieldset>
   )
 }
