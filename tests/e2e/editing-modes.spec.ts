@@ -1,8 +1,8 @@
-import { mkdtemp, rm, writeFile } from 'node:fs/promises'
+import { mkdtemp, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
 import { _electron as electron, expect, test } from '@playwright/test'
-import { appWindow, stopApp } from './helpers'
+import { appWindow, rm, stopApp } from './helpers'
 
 async function launchWithDocument() {
   const directory = await mkdtemp(path.join(tmpdir(), 'remark-e2e-modes-'))

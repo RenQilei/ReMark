@@ -27,7 +27,7 @@ for (let run = 1; run <= 3; run += 1) {
     console.log(JSON.stringify(result))
   } finally {
     await app.close()
-    await rm(directory, { recursive: true, force: true })
+    await rm(directory, { recursive: true, force: true, maxRetries: process.platform === 'win32' ? 50 : 0, retryDelay: 100 })
   }
 }
 

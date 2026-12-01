@@ -1,8 +1,8 @@
-import { copyFile, mkdtemp, rm } from 'node:fs/promises'
+import { copyFile, mkdtemp } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
 import { _electron as electron, expect, test } from '@playwright/test'
-import { appWindow, stopApp } from './helpers'
+import { appWindow, rm, stopApp } from './helpers'
 
 test('wraps long code inside cells and sizes columns from their content', async () => {
   const directory = await mkdtemp(path.join(tmpdir(), 'remark-e2e-table-'))

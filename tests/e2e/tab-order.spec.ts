@@ -1,6 +1,5 @@
-import { rm } from 'node:fs/promises'
 import { expect, test } from '@playwright/test'
-import { launchWithFiles, openFile, stopApp, tabNames } from './helpers'
+import { launchWithFiles, openFile, rm, stopApp, tabNames } from './helpers'
 
 const files = {
   'a.md': '# A\n',

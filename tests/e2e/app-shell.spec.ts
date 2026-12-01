@@ -1,8 +1,8 @@
 import { _electron as electron, expect, test } from '@playwright/test'
-import { mkdtemp, rm } from 'node:fs/promises'
+import { mkdtemp } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
-import { appWindow } from './helpers'
+import { appWindow, rm } from './helpers'
 
 async function launchApp(demo = false) {
   const directory = await mkdtemp(path.join(tmpdir(), 'remark-e2e-shell-'))

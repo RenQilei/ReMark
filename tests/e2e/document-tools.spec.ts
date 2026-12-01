@@ -1,8 +1,8 @@
-import { mkdtemp, mkdir, rm, writeFile } from 'node:fs/promises'
+import { mkdtemp, mkdir, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
 import { _electron as electron, expect, test } from '@playwright/test'
-import { appWindow, stopApp } from './helpers'
+import { appWindow, rm, stopApp } from './helpers'
 
 test('loads local images, finds and replaces text, and navigates the outline', async () => {
   const directory = await mkdtemp(path.join(tmpdir(), 'remark-e2e-tools-'))

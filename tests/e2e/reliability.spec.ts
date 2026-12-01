@@ -1,9 +1,9 @@
-import { mkdtemp, rm, writeFile } from 'node:fs/promises'
+import { mkdtemp, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
 import { _electron as electron, expect, test } from '@playwright/test'
 import { appWindow } from './helpers'
-import { stopApp as stop } from './helpers'
+import { rm, stopApp as stop } from './helpers'
 
 async function launch(markdown: string) {
   const directory = await mkdtemp(path.join(tmpdir(), 'remark-e2e-reliability-'))

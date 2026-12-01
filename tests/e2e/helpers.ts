@@ -1,4 +1,4 @@
-import { mkdtemp, writeFile } from 'node:fs/promises'
+import { mkdtemp, rm as removeDirectory, writeFile } from 'node:fs/promises'
 import { spawnSync } from 'node:child_process'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
@@ -71,6 +71,10 @@ export async function stopApp(app: ElectronApplication): Promise<void> {
     child.kill('SIGKILL')
   }
   await exited
+}
+
+export async function rm(directory: string, options: { recursive: true; force: boolean }): Promise<void> {
+  await removeDirectory(directory, { ...options, maxRetries: process.platform === 'win32' ? 50 : 0, retryDelay: 100 })
 }
 
 export async function launchWithFiles(files: Record<string, string>): Promise<{ app: ElectronApplication; directory: string; page: Page }> {

@@ -1,6 +1,6 @@
-import { readFile, rm } from 'node:fs/promises'
+import { readFile } from 'node:fs/promises'
 import { expect, test } from '@playwright/test'
-import { documentPage, launchWithFiles, shellPage, stopApp, tabNames } from './helpers'
+import { documentPage, launchWithFiles, rm, shellPage, stopApp, tabNames } from './helpers'
 
 test('opens multiple files in one custom tab host and deduplicates paths', async () => {
   const { app, directory, page } = await launchWithFiles({ 'first.md': '# First\n', 'second.md': '# Second\n' })

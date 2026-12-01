@@ -1,6 +1,6 @@
 import { _electron as electron, expect, test } from '@playwright/test'
-import { appWindow } from './helpers'
-import { mkdtemp, rm } from 'node:fs/promises'
+import { appWindow, rm } from './helpers'
+import { mkdtemp } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
 

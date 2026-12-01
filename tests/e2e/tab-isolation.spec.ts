@@ -1,7 +1,7 @@
-import { readFile, rm } from 'node:fs/promises'
+import { readFile } from 'node:fs/promises'
 import path from 'node:path'
 import { expect, test } from '@playwright/test'
-import { documentPage, launchWithFiles, stopApp } from './helpers'
+import { documentPage, launchWithFiles, rm, stopApp } from './helpers'
 
 test('keeps editing, mode and zoom attached to their document when moving between tabs and windows', async () => {
   const { app, directory, page } = await launchWithFiles({ 'a.md': '# A\n', 'b.md': '# B\n' })

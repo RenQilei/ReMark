@@ -1,9 +1,9 @@
-import { mkdtemp, rm, writeFile } from 'node:fs/promises'
+import { mkdtemp, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
 import { _electron as electron, expect, test } from '@playwright/test'
 import type { ElectronApplication, Page } from '@playwright/test'
-import { appWindow, documentPage, openFile, shellPage, stopApp, tabNames } from './helpers'
+import { appWindow, documentPage, openFile, rm, shellPage, stopApp, tabNames } from './helpers'
 
 async function launch(fileName: string) {
   const directory = await mkdtemp(path.join(tmpdir(), 'remark-e2e-zoom-'))
