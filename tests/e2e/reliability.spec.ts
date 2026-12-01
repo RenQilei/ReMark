@@ -3,15 +3,7 @@ import { tmpdir } from 'node:os'
 import path from 'node:path'
 import { _electron as electron, expect, test } from '@playwright/test'
 import { appWindow } from './helpers'
-import type { ElectronApplication } from '@playwright/test'
-
-async function stop(app: ElectronApplication): Promise<void> {
-  const child = app.process()
-  if (child.exitCode !== null) return
-  const exited = new Promise<void>((resolve) => child.once('exit', () => resolve()))
-  child.kill('SIGKILL')
-  await exited
-}
+import { stopApp as stop } from './helpers'
 
 async function launch(markdown: string) {
   const directory = await mkdtemp(path.join(tmpdir(), 'remark-e2e-reliability-'))

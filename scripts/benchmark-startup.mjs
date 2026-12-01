@@ -26,7 +26,7 @@ for (let run = 1; run <= 3; run += 1) {
     results.push(result)
     console.log(JSON.stringify(result))
   } finally {
-    app.process().kill('SIGKILL')
+    await app.close()
     await rm(directory, { recursive: true, force: true })
   }
 }

@@ -84,7 +84,11 @@ try {
   console.log('Windows NSIS install/open/edit/save/exit/uninstall and portable smoke tests passed.')
 } finally {
   for (const app of applications) {
-    try { app.process().kill('SIGKILL') } catch { /* Already exited. */ }
+    const child = app.process()
+    if (child.exitCode !== null) continue
+    const exited = new Promise((resolve) => child.once('exit', resolve))
+    spawnSync('taskkill', ['/pid', String(child.pid), '/T', '/F'], { stdio: 'ignore' })
+    await exited
   }
   await rm(directory, { recursive: true, force: true })
 }

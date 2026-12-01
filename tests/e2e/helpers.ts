@@ -1,4 +1,5 @@
 import { mkdtemp, writeFile } from 'node:fs/promises'
+import { spawnSync } from 'node:child_process'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
 import { _electron as electron, expect } from '@playwright/test'
@@ -62,7 +63,13 @@ export async function stopApp(app: ElectronApplication): Promise<void> {
   const child = app.process()
   if (child.exitCode !== null) return
   const exited = new Promise<void>((resolve) => child.once('exit', () => resolve()))
-  if (!child.killed) child.kill('SIGKILL')
+  if (process.platform === 'win32') {
+    const result = spawnSync('taskkill', ['/pid', String(child.pid), '/T', '/F'], { stdio: 'ignore' })
+    if (result.error) throw result.error
+    if (result.status !== 0 && child.exitCode === null) throw new Error(`Unable to stop the Electron process tree: ${result.status}`)
+  } else if (!child.killed) {
+    child.kill('SIGKILL')
+  }
   await exited
 }
 
