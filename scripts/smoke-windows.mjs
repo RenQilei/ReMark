@@ -30,6 +30,7 @@ function registrations() {
 }
 
 async function launch(executablePath, userData) {
+  console.log('Launching Windows smoke application:', executablePath)
   const app = await electron.launch({ executablePath, args: [markdown], env: { ...process.env, REMARK_TEST_MODE: '1', REMARK_USER_DATA_DIR: userData } })
   applications.add(app)
   const shell = app.windows().find((page) => page.url().endsWith('tabs.html')) ?? await app.waitForEvent('window', { predicate: (page) => page.url().endsWith('tabs.html') })
@@ -39,6 +40,7 @@ async function launch(executablePath, userData) {
   assert.ok(document)
   assert.equal(await document.evaluate(() => globalThis.window.remark.getBootstrap().then((info) => info.windowId)), activeId)
   await expect(document.locator('.milkdown-host')).toHaveAttribute('data-ready', 'true')
+  console.log('Windows smoke document ready:', activeId)
   return { app, shell, document }
 }
 
@@ -48,6 +50,7 @@ try {
   assert.ok(existsSync(portable))
   assert.ok(existsSync(path.resolve('release/latest.yml')))
   run(installer, ['/S', `/D=${installDirectory}`])
+  console.log('NSIS installation completed')
   assert.ok(existsSync(installedExecutable))
   assert.equal(registrations().length, 1)
   const registration = registrations()[0]
@@ -56,6 +59,7 @@ try {
   const uninstallPath = registration.UninstallString.trim().match(/^"([^"]+)"|^(\S+)/)
   const registeredDirectory = registration.InstallLocation?.trim() || path.dirname(uninstallPath?.[1] ?? uninstallPath?.[2] ?? '')
   assert.equal(path.resolve(registeredDirectory), path.resolve(installDirectory))
+  console.log('NSIS registration verified')
   const updateConfig = await readFile(path.join(installDirectory, 'resources', 'app-update.yml'), 'utf8')
   assert.match(updateConfig, /provider: github/)
   if (process.env.REMARK_WINDOWS_SIGNED === '1') {
@@ -70,17 +74,22 @@ try {
     Menu.getApplicationMenu()?.items.find((item) => item.label === '文件')?.submenu?.items.find((item) => item.label === '保存')?.click()
   })
   await expect.poll(() => readFile(markdown, 'utf8')).toBe('# Windows smoke\n')
+  console.log('Installed document saved; closing application')
   await app.close()
+  console.log('Installed application closed')
   applications.delete(app)
   const association = spawnSync('reg', ['query', 'HKCU\\Software\\Classes\\.md'], { encoding: 'utf8' })
   const portableLaunch = await launch(portable, path.join(directory, 'portable-user-data'))
   await expect(portableLaunch.document.getByRole('heading', { name: 'Windows smoke' })).toBeVisible()
+  console.log('Portable document verified; closing application')
   await portableLaunch.app.close()
+  console.log('Portable application closed')
   applications.delete(portableLaunch.app)
   const portableAssociation = spawnSync('reg', ['query', 'HKCU\\Software\\Classes\\.md'], { encoding: 'utf8' })
   assert.equal(portableAssociation.stdout, association.stdout)
   const uninstaller = (await readdir(installDirectory)).find((file) => /^Uninstall .*\.exe$/i.test(file))
   assert.ok(uninstaller)
+  console.log('Uninstalling NSIS application')
   run(path.join(installDirectory, uninstaller), ['/S'])
   await expect.poll(() => existsSync(installedExecutable), { timeout: 30_000 }).toBe(false)
   assert.equal(registrations().length, 0)
