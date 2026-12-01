@@ -23,7 +23,7 @@ function run(command, args) {
 }
 
 function registrations() {
-  const output = run('powershell', ['-NoProfile', '-NonInteractive', '-Command', "Get-ChildItem 'HKCU:\\Software\\Microsoft\\Windows\\CurrentVersion\\Uninstall' | Get-ItemProperty | Where-Object DisplayName -eq 'ReMark' | Select-Object DisplayName,DisplayVersion,InstallLocation | ConvertTo-Json -Compress"])
+  const output = run('powershell', ['-NoProfile', '-NonInteractive', '-Command', "Get-ChildItem 'HKCU:\\Software\\Microsoft\\Windows\\CurrentVersion\\Uninstall' | Get-ItemProperty | Where-Object DisplayName -eq 'ReMark' | Select-Object DisplayName,DisplayVersion,InstallLocation,UninstallString | ConvertTo-Json -Compress"])
   if (!output.trim()) return []
   const value = JSON.parse(output)
   return Array.isArray(value) ? value : [value]
@@ -50,8 +50,11 @@ try {
   run(installer, ['/S', `/D=${installDirectory}`])
   assert.ok(existsSync(installedExecutable))
   assert.equal(registrations().length, 1)
-  assert.equal(registrations()[0].DisplayVersion, version)
-  assert.equal(path.resolve(registrations()[0].InstallLocation), path.resolve(installDirectory))
+  const registration = registrations()[0]
+  assert.equal(registration.DisplayVersion, version)
+  assert.ok(registration.InstallLocation || registration.UninstallString, JSON.stringify(registration))
+  const registeredDirectory = registration.InstallLocation || path.dirname(registration.UninstallString.replace(/^"(.*)"$/, '$1'))
+  assert.equal(path.resolve(registeredDirectory), path.resolve(installDirectory))
   const updateConfig = await readFile(path.join(installDirectory, 'resources', 'app-update.yml'), 'utf8')
   assert.match(updateConfig, /provider: github/)
   if (process.env.REMARK_WINDOWS_SIGNED === '1') {

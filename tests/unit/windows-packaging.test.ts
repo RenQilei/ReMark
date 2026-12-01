@@ -27,6 +27,12 @@ describe('Windows packaging', () => {
     expect(script).toContain("spawnSync(process.execPath, [path.resolve('node_modules/electron-builder/cli.js'), ...args]")
   })
 
+  it('accepts an NSIS installation recorded through its uninstall path', () => {
+    const script = readFileSync('scripts/smoke-windows.mjs', 'utf8')
+    expect(script).toContain('UninstallString')
+    expect(script).toContain('registration.InstallLocation || path.dirname(registration.UninstallString.replace')
+  })
+
   it('configures per-user NSIS and a version-independent portable filename', () => {
     expect(builder).toContain('oneClick: false')
     expect(builder).toContain('perMachine: false')
