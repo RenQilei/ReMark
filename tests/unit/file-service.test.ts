@@ -58,10 +58,11 @@ describe('FileService', () => {
     const filePath = path.join(directory, 'notes.md')
     await writeFile(filePath, '# Original\n', { mode: 0o640 })
     const opened = await service.open(filePath)
+    const originalMode = (await stat(filePath)).mode & 0o777
 
     const result = await service.save({ filePath, markdown: '# Changed\n第二行\n', expectedHash: opened.hash, eol: 'lf', bom: false })
     expect((await readFile(filePath, 'utf8'))).toBe('# Changed\n第二行\n')
-    expect((await stat(filePath)).mode & 0o777).toBe(0o640)
+    expect((await stat(filePath)).mode & 0o777).toBe(originalMode)
     expect(result.hash).not.toBe(opened.hash)
   })
 
