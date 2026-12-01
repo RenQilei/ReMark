@@ -64,7 +64,7 @@ async function smokePortable() {
   const exited = new Promise((resolve) => wrapper.once('exit', resolve))
   try {
     await expect.poll(() => {
-      const result = run('powershell', ['-NoProfile', '-NonInteractive', '-Command', "Get-Process -Name ReMark -ErrorAction SilentlyContinue | Select-Object Id,MainWindowTitle,Path | ConvertTo-Json -Compress"])
+      const result = run('powershell', ['-NoProfile', '-NonInteractive', '-Command', "Get-Process -Name ReMark -ErrorAction SilentlyContinue | Select-Object Id,MainWindowTitle,Path | ConvertTo-Json -Compress; exit 0"])
       const processes = result.trim() ? JSON.parse(result) : []
       const match = (Array.isArray(processes) ? processes : [processes]).find((candidate) => candidate.MainWindowTitle?.includes('smoke.md'))
       if (match) {
