@@ -53,7 +53,8 @@ try {
   const registration = registrations()[0]
   assert.equal(registration.DisplayVersion, version)
   assert.ok(registration.InstallLocation || registration.UninstallString, JSON.stringify(registration))
-  const registeredDirectory = registration.InstallLocation || path.dirname(registration.UninstallString.replace(/^"(.*)"$/, '$1'))
+  const uninstallPath = registration.UninstallString.trim().match(/^"([^"]+)"|^(\S+)/)
+  const registeredDirectory = registration.InstallLocation?.trim() || path.dirname(uninstallPath?.[1] ?? uninstallPath?.[2] ?? '')
   assert.equal(path.resolve(registeredDirectory), path.resolve(installDirectory))
   const updateConfig = await readFile(path.join(installDirectory, 'resources', 'app-update.yml'), 'utf8')
   assert.match(updateConfig, /provider: github/)

@@ -30,7 +30,8 @@ describe('Windows packaging', () => {
   it('accepts an NSIS installation recorded through its uninstall path', () => {
     const script = readFileSync('scripts/smoke-windows.mjs', 'utf8')
     expect(script).toContain('UninstallString')
-    expect(script).toContain('registration.InstallLocation || path.dirname(registration.UninstallString.replace')
+    expect(script).toContain('registration.UninstallString.trim()')
+    expect(script).toContain('uninstallPath?.[1] ?? uninstallPath?.[2]')
   })
 
   it('configures per-user NSIS and a version-independent portable filename', () => {
