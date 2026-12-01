@@ -31,17 +31,23 @@ function registrations() {
 
 async function launch(executablePath, userData) {
   console.log('Launching Windows smoke application:', executablePath)
-  const app = await electron.launch({ executablePath, args: [markdown], env: { ...process.env, REMARK_TEST_MODE: '1', REMARK_USER_DATA_DIR: userData } })
-  applications.add(app)
-  const shell = app.windows().find((page) => page.url().endsWith('tabs.html')) ?? await app.waitForEvent('window', { predicate: (page) => page.url().endsWith('tabs.html') })
-  await expect(shell.getByRole('toolbar', { name: '文档格式' })).toBeVisible()
-  const activeId = await shell.evaluate(() => globalThis.window.remark.getShellState().then((state) => state.activeId))
-  const document = app.windows().find((page) => page.url().endsWith('index.html')) ?? await app.waitForEvent('window', { predicate: (page) => page.url().endsWith('index.html') })
-  assert.ok(document)
-  assert.equal(await document.evaluate(() => globalThis.window.remark.getBootstrap().then((info) => info.windowId)), activeId)
-  await expect(document.locator('.milkdown-host')).toHaveAttribute('data-ready', 'true')
-  console.log('Windows smoke document ready:', activeId)
-  return { app, shell, document }
+  try {
+    const app = await electron.launch({ executablePath, args: [markdown], env: { ...process.env, DEBUG: 'pw:browser', REMARK_TEST_MODE: '1', REMARK_USER_DATA_DIR: userData } })
+    applications.add(app)
+    const shell = app.windows().find((page) => page.url().endsWith('tabs.html')) ?? await app.waitForEvent('window', { predicate: (page) => page.url().endsWith('tabs.html') })
+    await expect(shell.getByRole('toolbar', { name: '文档格式' })).toBeVisible()
+    const activeId = await shell.evaluate(() => globalThis.window.remark.getShellState().then((state) => state.activeId))
+    const document = app.windows().find((page) => page.url().endsWith('index.html')) ?? await app.waitForEvent('window', { predicate: (page) => page.url().endsWith('index.html') })
+    assert.ok(document)
+    assert.equal(await document.evaluate(() => globalThis.window.remark.getBootstrap().then((info) => info.windowId)), activeId)
+    await expect(document.locator('.milkdown-host')).toHaveAttribute('data-ready', 'true')
+    console.log('Windows smoke document ready:', activeId)
+    return { app, shell, document }
+  } catch (error) {
+    console.error('Windows smoke launch failed:', executablePath)
+    console.error(run('powershell', ['-NoProfile', '-NonInteractive', '-Command', "Get-CimInstance Win32_Process -Filter \"Name = 'ReMark.exe'\" | Select-Object ProcessId,ParentProcessId,ExecutablePath,CommandLine | ConvertTo-Json -Compress"]))
+    throw error
+  }
 }
 
 try {
