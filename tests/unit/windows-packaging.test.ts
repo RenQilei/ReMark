@@ -22,6 +22,11 @@ describe('Windows packaging', () => {
     expect(sizes).toEqual([16, 24, 32, 48, 64, 128, 256])
   })
 
+  it('invokes electron-builder through its cross-platform Node CLI', () => {
+    const script = readFileSync('scripts/build-windows.mjs', 'utf8')
+    expect(script).toContain("spawnSync(process.execPath, [path.resolve('node_modules/electron-builder/cli.js'), ...args]")
+  })
+
   it('configures per-user NSIS and a version-independent portable filename', () => {
     expect(builder).toContain('oneClick: false')
     expect(builder).toContain('perMachine: false')
